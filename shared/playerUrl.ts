@@ -212,6 +212,8 @@ const EXTENDED_LANG_META: Record<string, { label: string; shortTag: string; lang
 export function normalizeMediaLanguage(input?: string | null): string {
   const value = (input || '').trim().toLowerCase().replace(/_/g, '-');
   if (!value) return '';
+  // "Legendado" describes subtitle availability, not the audio track language.
+  if (value === 'pt-sub' || value === 'sub' || value === 'legendado') return 'auto';
   const aliases: Record<string, string> = {
     'pt': 'pt', 'pt-br': 'pt', 'por': 'pt', 'pob': 'pt', 'portuguese': 'pt',
     'en': 'en', 'en-us': 'en', 'en-gb': 'en', 'eng': 'en', 'english': 'en',
