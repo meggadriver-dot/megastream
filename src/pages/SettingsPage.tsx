@@ -152,13 +152,13 @@ export function SettingsPage() {
           <div>
             <label htmlFor="pref-audio-language" className="block text-xs font-medium text-slate-300 mb-1.5">{tr('settings.audioLanguage')}</label>
             <select id="pref-audio-language" value={audioLanguage} onChange={(e) => setAudioLanguage(e.target.value)} className="w-full h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white" style={{ borderColor: 'var(--ms-border)' }}>
-              <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="ru">Русский</option><option value="ar">العربية</option><option value="zh">中文</option><option value="nl">Nederlands</option><option value="pl">Polski</option><option value="tr">Türkçe</option><option value="original">Idioma original</option><option value="auto">Automático</option>
+              <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="ru">Русский</option><option value="ar">العربية</option><option value="zh">中文</option><option value="nl">Nederlands</option><option value="pl">Polski</option><option value="tr">Türkçe</option><option value="original">{tr('Idioma original', 'Original language', 'Idioma original')}</option><option value="auto">{tr('Automático', 'Automatic', 'Automático')}</option>
             </select>
           </div>
           <div>
             <label htmlFor="pref-subtitle-language" className="block text-xs font-medium text-slate-300 mb-1.5">{tr('settings.subtitleLanguage')}</label>
             <select id="pref-subtitle-language" value={subtitleLanguage} onChange={(e) => setSubtitleLanguage(e.target.value)} className="w-full h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white" style={{ borderColor: 'var(--ms-border)' }}>
-              <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="ru">Русский</option><option value="ar">العربية</option><option value="zh">中文</option><option value="nl">Nederlands</option><option value="pl">Polski</option><option value="tr">Türkçe</option><option value="off">Desativadas</option><option value="auto">Automático</option>
+              <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="ru">Русский</option><option value="ar">العربية</option><option value="zh">中文</option><option value="nl">Nederlands</option><option value="pl">Polski</option><option value="tr">Türkçe</option><option value="off">{tr('Desativadas', 'Off', 'Desactivados')}</option><option value="auto">{tr('Automático', 'Automatic', 'Automático')}</option>
             </select>
           </div>
           <div>
@@ -172,7 +172,7 @@ export function SettingsPage() {
               className="w-full h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white"
               style={{ borderColor: 'var(--ms-border)' }}
             >
-              <option value="auto">Automática (Adaptativa)</option>
+              <option value="auto">{tr('Automática (Adaptativa)', 'Automatic (Adaptive)', 'Automática (adaptativa)')}</option>
               <option value="1080p">Full HD (1080p)</option>
               <option value="720p">HD (720p)</option>
             </select>
