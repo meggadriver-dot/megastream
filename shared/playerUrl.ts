@@ -205,6 +205,29 @@ const EXTENDED_LANG_META: Record<string, { label: string; shortTag: string; lang
   tur: { label: 'Turco', shortTag: 'TR', langCode: 'tr' },
 };
 
+export function normalizeMediaLanguage(input?: string | null): string {
+  const value = (input || '').trim().toLowerCase().replace(/_/g, '-');
+  if (!value) return '';
+  const aliases: Record<string, string> = {
+    'pt': 'pt', 'pt-br': 'pt', 'por': 'pt', 'pob': 'pt', 'portuguese': 'pt',
+    'en': 'en', 'en-us': 'en', 'en-gb': 'en', 'eng': 'en', 'english': 'en',
+    'es': 'es', 'es-es': 'es', 'spa': 'es', 'spanish': 'es',
+    'fr': 'fr', 'fra': 'fr', 'fre': 'fr', 'french': 'fr',
+    'de': 'de', 'deu': 'de', 'ger': 'de', 'german': 'de',
+    'it': 'it', 'ita': 'it', 'italian': 'it',
+    'ja': 'ja', 'jpn': 'ja', 'japanese': 'ja',
+    'ko': 'ko', 'kor': 'ko', 'korean': 'ko',
+    'hi': 'hi', 'hin': 'hi', 'hindi': 'hi',
+    'ru': 'ru', 'rus': 'ru', 'russian': 'ru',
+    'ar': 'ar', 'ara': 'ar', 'arabic': 'ar',
+    'zh': 'zh', 'zho': 'zh', 'chi': 'zh', 'chinese': 'zh',
+    'nl': 'nl', 'nld': 'nl', 'dut': 'nl',
+    'pl': 'pl', 'pol': 'pl', 'tr': 'tr', 'tur': 'tr',
+  };
+  const base = value.split('-')[0];
+  return aliases[value] || aliases[base] || base;
+}
+
 export function getCustomSourceLangMeta(lang?: string | null): CustomSourceLangMeta {
   const normalized = (lang || '').trim().toLowerCase();
   if (normalized === 'sub' || normalized === 'pt-sub' || normalized === 'legendado') {
