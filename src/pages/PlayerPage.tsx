@@ -83,6 +83,10 @@ export function PlayerPage() {
   } = useAuth();
   const isAdmin = profile?.role === 'admin';
   const { siteConfig, runtimeSettings, playerBranding } = useSiteConfig();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
+  const uiLocale = locale.toLowerCase();
+  const tx = (pt: string, en: string, es: string = pt) =>
+    uiLocale.startsWith('en') ? en : uiLocale.startsWith('es') ? es : pt;
 
   const mediaType: MediaType = type === 'tv' ? 'tv' : 'movie';
   const rawSeason = searchParams.get('season');
@@ -127,20 +131,20 @@ export function PlayerPage() {
   // Load media metadata & seasons
   useEffect(() => {
     if (!tmdbId) return;
-    const detailUrl = mediaType === 'tv' ? `/api/series/${tmdbId}` : `/api/movies/${tmdbId}`;
+    const detailUrl = `${mediaType === 'tv' ? `/api/series/${tmdbId}` : `/api/movies/${tmdbId}`}?locale=${encodeURIComponent(locale)}`;
     apiRequest<MediaDetail>(detailUrl)
       .then((res) => {
         setDetail(res);
       })
       .catch(() => {});
-  }, [tmdbId, mediaType]);
+  }, [tmdbId, mediaType, locale]);
 
   useEffect(() => {
     if (mediaType !== 'tv' || !tmdbId) return;
-    apiRequest<SeasonDetail>(`/api/series/${tmdbId}/seasons?season=${seasonParam}`)
+    apiRequest<SeasonDetail>(`/api/series/${tmdbId}/seasons?season=${seasonParam}&locale=${encodeURIComponent(locale)}`)
       .then(setSeasonDetail)
       .catch(() => {});
-  }, [tmdbId, mediaType, seasonParam]);
+  }, [tmdbId, mediaType, seasonParam, locale]);
 
   // Resolve playback URL from backend using admin's global configuration
   const authPending = runtimeSettings.requireAuthForPlayer && authLoading;
@@ -427,7 +431,7 @@ export function PlayerPage() {
           <button
             type="button"
             onClick={handleExitPlayer}
-            aria-label="Voltar"
+            aria-label={tx('Voltar', 'Back', 'Volver')}
             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/15 cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -449,18 +453,18 @@ export function PlayerPage() {
                 ·
               </span>
               <h1 className="font-display text-base sm:text-lg font-bold truncate">
-                {detail?.title || 'Reproduzindo conteúdo'}
+                {detail?.title || tx('Reproduzindo conteúdo', 'Now playing', 'Reproduciendo contenido')}
               </h1>
             </div>
             <p className="text-xs text-slate-400 font-mono-tabular truncate">
               {mediaType === 'tv'
-                ? `Série · Temporada ${seasonParam} · Episódio ${episodeParam}${
+                ? `${tx('Série', 'Series', 'Serie')} · ${tx('Temporada', 'Season', 'Temporada')} ${seasonParam} · ${tx('Episódio', 'Episode', 'Episodio')} ${episodeParam}${
                     currentEpisode?.name ? ` — ${currentEpisode.name}` : ''
                   }`
-                : `Filme${detail?.releaseYear ? ` · ${detail.releaseYear}` : ''}${
+                : `${tx('Filme', 'Movie', 'Película')}${detail?.releaseYear ? ` · ${detail.releaseYear}` : ''}${
                     detail?.runtime ? ` · ${formatRuntimeMinutes(detail.runtime)}` : ''
                   }`}
-              {previousProgress ? ` · Retomado (${Math.round(previousProgress.progressPercent)}%)` : ''}
+              {previousProgress ? ` · ${tx('Retomado', 'Resumed', 'Reanudado')} (${Math.round(previousProgress.progressPercent)}%)` : ''}
             </p>
           </div>
         </div>
@@ -481,15 +485,15 @@ export function PlayerPage() {
                   ? { borderColor: `${playerAccentHex}88`, color: '#ffffff' }
                   : undefined
               }
-              title="Alternar avanço automático para o próximo episódio"
+              title={tx('Alternar avanço automático para o próximo episódio', 'Toggle automatic next episode', 'Alternar reproducción automática del siguiente episodio')}
             >
               <FastForward
                 className="w-3.5 h-3.5"
                 style={autoNextEnabled ? { color: playerAccentHex } : undefined}
                 aria-hidden="true"
               />
-              <span className="hidden sm:inline">Auto-próximo:</span>
-              <span>{autoNextEnabled ? 'Ativo' : 'Desativado'}</span>
+              <span className="hidden sm:inline">{tx('Auto-próximo:', 'Auto-next:', 'Siguiente automático:')}</span>
+              <span>{autoNextEnabled ? tx('Ativo', 'On', 'Activo') : tx('Desativado', 'Off', 'Desactivado')}</span>
             </button>
           )}
 
@@ -499,7 +503,7 @@ export function PlayerPage() {
             className="h-10 px-3.5 rounded-xl ms-glass text-xs font-semibold flex items-center gap-1.5 hover:bg-white/10 cursor-pointer whitespace-nowrap"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Recarregar</span>
+            <span className="hidden sm:inline">{tx('Recarregar', 'Reload', 'Recargar')}</span>
           </button>
 
           <button
@@ -509,7 +513,7 @@ export function PlayerPage() {
             style={{ backgroundColor: playerAccentHex }}
           >
             <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-            Tela Cheia
+            {tx('Tela Cheia', 'Fullscreen', 'Pantalla completa')}
           </button>
         </div>
       </header>
@@ -534,9 +538,9 @@ export function PlayerPage() {
               <div className="w-full min-h-[260px] sm:absolute sm:inset-0 bg-[#050814] flex flex-col items-center justify-center gap-4 px-5 py-7 sm:p-6 text-center">
                 <AlertTriangle className="w-9 h-9 sm:w-10 sm:h-10 text-sky-400 shrink-0" />
                 <div className="space-y-1.5 max-w-md">
-                  <p className="text-base font-bold text-white">Login necessário para assistir</p>
+                  <p className="text-base font-bold text-white">{tx('Login necessário para assistir', 'Sign in required to watch', 'Inicia sesión para ver')}</p>
                   <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                    O administrador restringiu o player apenas para usuários autenticados na plataforma.
+                    {tx('O administrador restringiu o player apenas para usuários autenticados na plataforma.', 'The administrator restricted playback to authenticated platform users.', 'El administrador restringió la reproducción a usuarios autenticados en la plataforma.')}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2.5 justify-center pt-1">
@@ -545,14 +549,14 @@ export function PlayerPage() {
                     className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white"
                     style={{ backgroundColor: playerAccentHex }}
                   >
-                    Entrar na Conta
+                    {tx('Entrar na Conta', 'Sign In', 'Iniciar sesión')}
                   </Link>
                   <button
                     type="button"
                     onClick={handleExitPlayer}
                     className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-semibold text-white cursor-pointer"
                   >
-                    Voltar
+                    {tx('Voltar', 'Back', 'Volver')}
                   </button>
                 </div>
               </div>
@@ -565,7 +569,7 @@ export function PlayerPage() {
                     streamKind={streamKind}
                     sandboxPolicy={embedData.sandboxPolicy}
                     referrerPolicy={embedData.referrerPolicy}
-                    title={detail?.title || 'Reproduzindo conteúdo'}
+                    title={detail?.title || tx('Reproduzindo conteúdo', 'Now playing', 'Reproduciendo contenido')}
                     subtitleMeta={
                       mediaType === 'tv'
                         ? `Temp. ${seasonParam} · Ep. ${episodeParam}${
@@ -578,6 +582,7 @@ export function PlayerPage() {
                     audioOptions={embedData.audioOptions}
                     subtitles={embedData.subtitles}
                     preferredLang={effectiveBranding.preferredLang}
+                    locale={locale}
                     preferredAudioLanguage={activeProfile?.preferredAudioLanguage || 'pt'}
                     preferredSubtitleLanguage={activeProfile?.preferredSubtitleLanguage || 'pt'}
                     originalLanguage={detail?.originalLanguage}
