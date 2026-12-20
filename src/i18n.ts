@@ -13,7 +13,12 @@ type TranslationKey =
   | 'settings.themeApplied' | 'settings.privacy' | 'settings.privacyDescription'
   | 'home.featuredSeries' | 'home.featuredMovie' | 'home.catalog' | 'home.playNow'
   | 'home.inList' | 'home.myList' | 'home.details' | 'home.continueWatching'
-  | 'home.retry' | 'home.retryDescription' | 'home.catalogError';
+  | 'home.retry' | 'home.retryDescription' | 'home.catalogError'
+  | 'home.viewCatalog' | 'home.allTitles' | 'home.movies' | 'home.series' | 'home.novelas'
+  | 'home.anime' | 'home.doramas' | 'home.brazil' | 'home.streaming' | 'home.viewAll'
+  | 'home.weeklyTrends' | 'home.popularMovies' | 'home.popularSeries' | 'home.onAir'
+  | 'home.drama' | 'home.animations' | 'home.brazilianCinema' | 'home.asian'
+  | 'home.releases' | 'home.topRated' | 'home.removeContinue' | 'home.movie';
 
 const messages: Record<AppLocale, Record<TranslationKey, string>> = {
   'pt-BR': {
@@ -45,6 +50,7 @@ const messages: Record<AppLocale, Record<TranslationKey, string>> = {
     'home.inList': 'Na Minha Lista', 'home.myList': 'Minha Lista', 'home.details': 'Mais detalhes',
     'home.continueWatching': 'Continuar Assistindo', 'home.retry': 'Tentar novamente',
     'home.retryDescription': 'Tente novamente em alguns instantes.', 'home.catalogError': 'Não foi possível carregar o catálogo',
+    'home.viewCatalog': 'Ver catálogo completo', 'home.allTitles': 'Todos os Títulos', 'home.movies': 'Filmes', 'home.series': 'Séries', 'home.novelas': 'Novelas', 'home.anime': 'Animes', 'home.doramas': 'Doramas', 'home.brazil': 'Brasil', 'home.streaming': 'Por Streaming:', 'home.viewAll': 'Ver todos', 'home.weeklyTrends': 'Tendências da Semana', 'home.popularMovies': 'Filmes Populares', 'home.popularSeries': 'Séries Populares', 'home.onAir': 'Séries no Ar e Episódios de Hoje', 'home.drama': 'Novelas e Dramaturgia', 'home.animations': 'Animes e Animações', 'home.brazilianCinema': 'Cinema e Séries do Brasil', 'home.asian': 'Doramas e Produções Asiáticas', 'home.releases': 'Lançamentos e Em Cartaz', 'home.topRated': 'Mais Bem Avaliados', 'home.removeContinue': 'Remover de Continuar Assistindo', 'home.movie': 'Filme',
   },
   'en-US': {
     'nav.home': 'Home', 'nav.explore': 'Explore', 'nav.list': 'My List',
@@ -75,6 +81,7 @@ const messages: Record<AppLocale, Record<TranslationKey, string>> = {
     'home.inList': 'In My List', 'home.myList': 'My List', 'home.details': 'More Details',
     'home.continueWatching': 'Continue Watching', 'home.retry': 'Try Again',
     'home.retryDescription': 'Please try again in a moment.', 'home.catalogError': 'Unable to load the catalog',
+    'home.viewCatalog': 'View Full Catalog', 'home.allTitles': 'All Titles', 'home.movies': 'Movies', 'home.series': 'Series', 'home.novelas': 'Soap Operas', 'home.anime': 'Anime', 'home.doramas': 'K-Dramas', 'home.brazil': 'Brazil', 'home.streaming': 'Streaming Services:', 'home.viewAll': 'View All', 'home.weeklyTrends': 'Weekly Trends', 'home.popularMovies': 'Popular Movies', 'home.popularSeries': 'Popular Series', 'home.onAir': 'On Air and Today’s Episodes', 'home.drama': 'Soap Operas and Drama', 'home.animations': 'Anime and Animation', 'home.brazilianCinema': 'Brazilian Movies and Series', 'home.asian': 'Asian Dramas and Productions', 'home.releases': 'New Releases and Now Playing', 'home.topRated': 'Top Rated', 'home.removeContinue': 'Remove from Continue Watching', 'home.movie': 'Movie',
   },
   'es-ES': {
     'nav.home': 'Inicio', 'nav.explore': 'Explorar', 'nav.list': 'Mi Lista',
@@ -105,6 +112,7 @@ const messages: Record<AppLocale, Record<TranslationKey, string>> = {
     'home.inList': 'En Mi Lista', 'home.myList': 'Mi Lista', 'home.details': 'Más Detalles',
     'home.continueWatching': 'Seguir Viendo', 'home.retry': 'Reintentar',
     'home.retryDescription': 'Inténtalo de nuevo en unos momentos.', 'home.catalogError': 'No se pudo cargar el catálogo',
+    'home.viewCatalog': 'Ver Catálogo Completo', 'home.allTitles': 'Todos los Títulos', 'home.movies': 'Películas', 'home.series': 'Series', 'home.novelas': 'Telenovelas', 'home.anime': 'Anime', 'home.doramas': 'Doramas', 'home.brazil': 'Brasil', 'home.streaming': 'Por Streaming:', 'home.viewAll': 'Ver Todos', 'home.weeklyTrends': 'Tendencias de la Semana', 'home.popularMovies': 'Películas Populares', 'home.popularSeries': 'Series Populares', 'home.onAir': 'Series en Emisión y Episodios de Hoy', 'home.drama': 'Telenovelas y Dramas', 'home.animations': 'Anime y Animación', 'home.brazilianCinema': 'Cine y Series de Brasil', 'home.asian': 'Dramas y Producciones Asiáticas', 'home.releases': 'Estrenos y En Cartelera', 'home.topRated': 'Mejor Valorados', 'home.removeContinue': 'Quitar de Seguir Viendo', 'home.movie': 'Película',
   },
 };
 
