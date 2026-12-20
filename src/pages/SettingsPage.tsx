@@ -1,25 +1,44 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bell, Check, Globe, Lock, Palette, Shield, Sliders } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import type { ThemeId } from '../../shared/types';
+import { translate, translateInline } from '../i18n';
 
 export function SettingsPage() {
   const { theme, setTheme, themes } = useTheme();
-  const { profile, firebaseUser, updatePreferences } = useAuth();
+  const { profile, firebaseUser, activeProfile, updatePreferences, updatePlaybackPreferences } = useAuth();
+  const tr = (key: Parameters<typeof translate>[1]) => translate(language, key);
+  const tx = (pt: string, en: string, es: string = pt) => translateInline(language, pt, en, es);
 
   const [language, setLanguage] = useState(profile?.preferredLanguage || 'pt-BR');
   const [quality, setQuality] = useState(profile?.preferredQuality || '1080p');
+  const [audioLanguage, setAudioLanguage] = useState(activeProfile?.preferredAudioLanguage || 'pt');
+  const [subtitleLanguage, setSubtitleLanguage] = useState(activeProfile?.preferredSubtitleLanguage || 'pt');
   const [notifications, setNotifications] = useState(profile?.notificationsEnabled ?? true);
   const [parentalControl, setParentalControl] = useState(profile?.parentalControl ?? false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLanguage(activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR');
+    setQuality(activeProfile?.preferredQuality || '1080p');
+    setAudioLanguage(activeProfile?.preferredAudioLanguage || 'pt');
+    setSubtitleLanguage(activeProfile?.preferredSubtitleLanguage || 'pt');
+  }, [
+    activeProfile?.id,
+    activeProfile?.preferredLanguage,
+    activeProfile?.preferredQuality,
+    activeProfile?.preferredAudioLanguage,
+    activeProfile?.preferredSubtitleLanguage,
+    profile?.preferredLanguage,
+  ]);
 
   const handleThemeSelect = async (nextTheme: ThemeId) => {
     setTheme(nextTheme);
     if (firebaseUser) {
       await updatePreferences({ preferredTheme: nextTheme });
     }
-    setSavedNotice('Tema visual aplicado.');
+    setSavedNotice(tr('settings.themeApplied'));
     setTimeout(() => setSavedNotice(null), 2000);
   };
 
@@ -38,7 +57,13 @@ export function SettingsPage() {
         JSON.stringify({ language, quality, notifications, parentalControl })
       );
     }
-    setSavedNotice('Preferências salvas com sucesso.');
+    await updatePlaybackPreferences({
+      preferredLanguage: language,
+      preferredQuality: quality,
+      preferredAudioLanguage: audioLanguage,
+      preferredSubtitleLanguage: subtitleLanguage,
+    });
+    setSavedNotice(tr('settings.saved'));
     setTimeout(() => setSavedNotice(null), 2500);
   };
 
@@ -47,10 +72,10 @@ export function SettingsPage() {
       <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
-            Configurações
+            {tr('settings.title')}
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Personalize o tema visual, preferências de reprodução, privacidade e segurança.
+            {tr('settings.description')}
           </p>
         </div>
         {savedNotice && (
@@ -65,7 +90,7 @@ export function SettingsPage() {
         <div className="flex items-center gap-2.5">
           <Palette className="w-5 h-5 text-sky-400" />
           <h2 className="font-display text-lg font-bold text-white">
-            Aparência e Temas Exclusivos
+            {tr('settings.appearance')}
           </h2>
         </div>
 
@@ -103,14 +128,14 @@ export function SettingsPage() {
       <section className="ms-glass rounded-3xl p-6 space-y-5">
         <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
           <Sliders className="w-5 h-5 text-sky-400" />
-          Reprodução e Idioma
+          {tr('settings.playback')}
         </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="pref-lang" className="flex items-center gap-2 text-xs font-medium text-slate-300 mb-1.5">
               <Globe className="w-4 h-4 text-sky-400" />
-              Idioma da Interface e Catálogo
+              {tr('settings.interfaceLanguage')}
             </label>
             <select
               id="pref-lang"
@@ -126,8 +151,20 @@ export function SettingsPage() {
           </div>
 
           <div>
+            <label htmlFor="pref-audio-language" className="block text-xs font-medium text-slate-300 mb-1.5">{tr('settings.audioLanguage')}</label>
+            <select id="pref-audio-language" value={audioLanguage} onChange={(e) => setAudioLanguage(e.target.value)} className="w-full h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white" style={{ borderColor: 'var(--ms-border)' }}>
+              <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="ru">Русский</option><option value="ar">العربية</option><option value="zh">中文</option><option value="nl">Nederlands</option><option value="pl">Polski</option><option value="tr">Türkçe</option><option value="original">{tx('Idioma original', 'Original language', 'Idioma original')}</option><option value="auto">{tx('Automático', 'Automatic', 'Automático')}</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="pref-subtitle-language" className="block text-xs font-medium text-slate-300 mb-1.5">{tr('settings.subtitleLanguage')}</label>
+            <select id="pref-subtitle-language" value={subtitleLanguage} onChange={(e) => setSubtitleLanguage(e.target.value)} className="w-full h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white" style={{ borderColor: 'var(--ms-border)' }}>
+              <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="ru">Русский</option><option value="ar">العربية</option><option value="zh">中文</option><option value="nl">Nederlands</option><option value="pl">Polski</option><option value="tr">Türkçe</option><option value="off">{tx('Desativadas', 'Off', 'Desactivados')}</option><option value="auto">{tx('Automático', 'Automatic', 'Automático')}</option>
+            </select>
+          </div>
+          <div>
             <label htmlFor="pref-quality" className="block text-xs font-medium text-slate-300 mb-1.5">
-              Qualidade Preferencial
+              {tr('settings.quality')}
             </label>
             <select
               id="pref-quality"
@@ -136,7 +173,7 @@ export function SettingsPage() {
               className="w-full h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white"
               style={{ borderColor: 'var(--ms-border)' }}
             >
-              <option value="auto">Automática (Adaptativa)</option>
+              <option value="auto">{tx('Automática (Adaptativa)', 'Automatic (Adaptive)', 'Automática (adaptativa)')}</option>
               <option value="1080p">Full HD (1080p)</option>
               <option value="720p">HD (720p)</option>
             </select>
@@ -148,8 +185,8 @@ export function SettingsPage() {
             <span className="flex items-center gap-3">
               <Bell className="w-4 h-4 text-sky-400" />
               <span>
-                <span className="block text-sm font-semibold text-white">Notificações de Lançamentos</span>
-                <span className="block text-xs text-slate-400">Receber avisos de novos episódios e filmes populares</span>
+                <span className="block text-sm font-semibold text-white">{tr('settings.notifications')}</span>
+                <span className="block text-xs text-slate-400">{tr('settings.notificationsDescription')}</span>
               </span>
             </span>
             <input
@@ -164,8 +201,8 @@ export function SettingsPage() {
             <span className="flex items-center gap-3">
               <Shield className="w-4 h-4 text-sky-400" />
               <span>
-                <span className="block text-sm font-semibold text-white">Controle Parental</span>
-                <span className="block text-xs text-slate-400">Ocultar títulos adultos ou com classificação restrita nas buscas</span>
+                <span className="block text-sm font-semibold text-white">{tr('settings.parental')}</span>
+                <span className="block text-xs text-slate-400">{tr('settings.parentalDescription')}</span>
               </span>
             </span>
             <input
@@ -184,7 +221,7 @@ export function SettingsPage() {
             className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer"
             style={{ backgroundColor: 'var(--ms-accent)' }}
           >
-            Salvar Preferências
+            {tr('settings.save')}
           </button>
         </div>
       </section>
@@ -193,10 +230,10 @@ export function SettingsPage() {
       <section className="ms-glass rounded-3xl p-6 space-y-2">
         <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
           <Lock className="w-5 h-5 text-sky-400" />
-          Privacidade e Segurança
+          {tr('settings.privacy')}
         </h2>
         <p className="text-sm text-slate-300">
-          Sua sessão é protegida com autenticação segura e tokens verificados no servidor. Todas as integrações e credenciais privadas permanecem isoladas exclusivamente no ambiente do servidor.
+          {tr('settings.privacyDescription')}
         </p>
       </section>
     </div>

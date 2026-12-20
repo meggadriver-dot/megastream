@@ -162,6 +162,8 @@ export function createDefaultProfiles(userId: string, ownerName?: string): Store
       preferredTheme: 'cinematografico',
       preferredLanguage: 'pt-BR',
       preferredQuality: '1080p',
+      preferredAudioLanguage: 'pt',
+      preferredSubtitleLanguage: 'pt',
       autoplayNext: true,
       createdAt: now,
       updatedAt: now,

@@ -133,6 +133,7 @@ interface AuthContextValue {
   }) => Promise<void>;
   removeFromHistory: (tmdbId: number, mediaType: MediaType) => Promise<void>;
   updatePreferences: (updates: Partial<UserProfile>) => Promise<void>;
+  updatePlaybackPreferences: (updates: { preferredLanguage?: string; preferredQuality?: string; preferredAudioLanguage?: string; preferredSubtitleLanguage?: string }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -353,6 +354,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 preferredTheme: sanitizeProfileTheme(data.preferredTheme, 'cinematografico'),
                 preferredLanguage: String(data.preferredLanguage || 'pt-BR'),
                 preferredQuality: String(data.preferredQuality || '1080p'),
+                preferredAudioLanguage: String(data.preferredAudioLanguage || 'pt'),
+                preferredSubtitleLanguage: String(data.preferredSubtitleLanguage || 'pt'),
                 autoplayNext: data.autoplayNext !== false,
                 createdAt: new Date().toISOString(),
                 updatedAt: new Date().toISOString(),
@@ -383,6 +386,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 preferredTheme: first.preferredTheme,
                 preferredLanguage: first.preferredLanguage,
                 preferredQuality: first.preferredQuality,
+                preferredAudioLanguage: first.preferredAudioLanguage || 'pt',
+                preferredSubtitleLanguage: first.preferredSubtitleLanguage || 'pt',
                 autoplayNext: Boolean(first.autoplayNext),
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
@@ -565,6 +570,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               preferredTheme: sanitizeProfileTheme(data.preferredTheme, 'cinematografico'),
               preferredLanguage: String(data.preferredLanguage || 'pt-BR'),
               preferredQuality: String(data.preferredQuality || '1080p'),
+              preferredAudioLanguage: String(data.preferredAudioLanguage || 'pt'),
+              preferredSubtitleLanguage: String(data.preferredSubtitleLanguage || 'pt'),
               autoplayNext: data.autoplayNext !== false,
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
@@ -798,6 +805,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         preferredTheme: sanitizeProfileTheme(input.preferredTheme, 'cinematografico'),
         preferredLanguage: input.preferredLanguage || 'pt-BR',
         preferredQuality: input.preferredQuality || '1080p',
+        preferredAudioLanguage: 'pt',
+        preferredSubtitleLanguage: 'pt',
         autoplayNext: Boolean(input.autoplayNext),
         createdAt: now,
         updatedAt: now,
@@ -821,6 +830,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           preferredTheme: stored.preferredTheme,
           preferredLanguage: stored.preferredLanguage.slice(0, 16),
           preferredQuality: stored.preferredQuality.slice(0, 16),
+          preferredAudioLanguage: stored.preferredAudioLanguage || 'pt',
+          preferredSubtitleLanguage: stored.preferredSubtitleLanguage || 'pt',
           autoplayNext: stored.autoplayNext,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -859,6 +870,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       preferredTheme: sanitizeProfileTheme(input.preferredTheme, 'cinematografico'),
       preferredLanguage: input.preferredLanguage || 'pt-BR',
       preferredQuality: input.preferredQuality || '1080p',
+      preferredAudioLanguage: 'pt',
+      preferredSubtitleLanguage: 'pt',
       autoplayNext: Boolean(input.autoplayNext),
       createdAt: now,
       updatedAt: now,
@@ -1230,6 +1243,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeLocalJson(histKey, next);
   };
 
+  const updatePlaybackPreferences = async (updates: { preferredLanguage?: string; preferredQuality?: string; preferredAudioLanguage?: string; preferredSubtitleLanguage?: string }) => {
+    const current = storedProfiles.find((item) => item.id === activeProfileId);
+    if (!current) throw new Error('Perfil ativo não encontrado.');
+    const nextStored = {
+      ...current,
+      ...(updates.preferredLanguage !== undefined ? { preferredLanguage: updates.preferredLanguage } : {}),
+      ...(updates.preferredQuality !== undefined ? { preferredQuality: updates.preferredQuality } : {}),
+      ...(updates.preferredAudioLanguage !== undefined ? { preferredAudioLanguage: updates.preferredAudioLanguage } : {}),
+      ...(updates.preferredSubtitleLanguage !== undefined ? { preferredSubtitleLanguage: updates.preferredSubtitleLanguage } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    const nextList = storedProfiles.map((item) => item.id === activeProfileId ? nextStored : item);
+    setStoredProfiles(nextList);
+    if (firebaseUser) {
+      writeLocalJson(getUserProfilesKey(firebaseUser.uid), nextList);
+      try {
+        await updateDoc(doc(db, 'users', firebaseUser.uid, 'profiles', activeProfileId), {
+          ...(updates.preferredLanguage !== undefined ? { preferredLanguage: updates.preferredLanguage.slice(0, 16) } : {}),
+          ...(updates.preferredQuality !== undefined ? { preferredQuality: updates.preferredQuality.slice(0, 16) } : {}),
+          ...(updates.preferredAudioLanguage !== undefined ? { preferredAudioLanguage: updates.preferredAudioLanguage.slice(0, 16) } : {}),
+          ...(updates.preferredSubtitleLanguage !== undefined ? { preferredSubtitleLanguage: updates.preferredSubtitleLanguage.slice(0, 16) } : {}),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        setStoredProfiles(storedProfiles);
+        writeLocalJson(getUserProfilesKey(firebaseUser.uid), storedProfiles);
+        handleFirestoreError(err, OperationType.UPDATE, `users/${firebaseUser.uid}/profiles/${activeProfileId}`);
+      }
+    } else {
+      writeLocalJson(LOCAL_PROFILES_KEY, nextList);
+    }
+  };
+
   const updatePreferences = async (updates: Partial<UserProfile>) => {
     if (updates.preferredTheme) {
       setTheme(updates.preferredTheme);
@@ -1276,6 +1322,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         recordPlayback,
         removeFromHistory,
         updatePreferences,
+        updatePlaybackPreferences,
       }}
     >
       {children}

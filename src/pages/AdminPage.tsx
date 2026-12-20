@@ -134,7 +134,12 @@ const TAB_TITLES: Record<AdminTab, string> = {
 };
 
 export function AdminPage() {
-  const { firebaseUser, profile, signInWithGoogle, logout } = useAuth();
+  const { firebaseUser, profile, activeProfile, signInWithGoogle, logout } = useAuth();
+  const locale = (activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR').toLowerCase();
+  const tx = (pt: string, en: string, es: string = pt) => locale.startsWith('en') ? en : locale.startsWith('es') ? es : pt;
+  const tabTitle = (tab: AdminTab) => ({ dashboard: tx('Dashboard Geral', 'Overview Dashboard', 'Panel general'), site: tx('Personalização do Site', 'Site Customization', 'Personalización del sitio'), apis: tx('Fontes de API, Catálogo e IA', 'API Sources, Catalog & AI', 'Fuentes API, catálogo e IA'), players: tx('Player Principal MegaStream & Personalização', 'MegaStream Main Player & Customization', 'Reproductor principal y personalización de MegaStream'), catalog: tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), channels: tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo'), users: tx('Usuários, Planos & Políticas', 'Users, Plans & Policies', 'Usuarios, planes y políticas'), logs: tx('Logs, Integrações & Diagnósticos', 'Logs, Integrations & Diagnostics', 'Registros, integraciones y diagnósticos') }[tab]);
+  const navGroupLabel = (group: string) => ({ 'Visão Geral': tx('Visão Geral', 'Overview', 'General'), 'Site & Aparência': tx('Site & Aparência', 'Site & Appearance', 'Sitio y apariencia'), 'APIs & Fontes': tx('APIs & Fontes', 'APIs & Sources', 'APIs y fuentes'), 'Conteúdo': tx('Conteúdo', 'Content', 'Contenido'), 'Acesso & Sistema': tx('Acesso & Sistema', 'Access & System', 'Acceso y sistema') }[group] || group);
+  const navItemLabel = (label: string) => ({ Dashboard: tx('Dashboard', 'Dashboard', 'Panel'), 'Personalizar Site': tx('Personalizar Site', 'Customize Site', 'Personalizar sitio'), 'Fontes de API': tx('Fontes de API', 'API Sources', 'Fuentes API'), 'Player Principal': tx('Player Principal', 'Main Player', 'Reproductor principal'), 'Catálogo & Mídias': tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), 'Canais Ao Vivo': tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo'), 'Usuários & Políticas': tx('Usuários & Políticas', 'Users & Policies', 'Usuarios y políticas'), 'Logs & Diagnósticos': tx('Logs & Diagnósticos', 'Logs & Diagnostics', 'Registros y diagnósticos') }[label] || label);
   const { siteConfig, applySiteConfig, applyRuntimeSettings } = useSiteConfig();
   const { themes } = useTheme();
 
@@ -1294,7 +1299,7 @@ export function AdminPage() {
               {siteConfig.siteName}
             </p>
             <p className="text-[10px] font-mono-tabular uppercase tracking-wider text-sky-400">
-              Admin Console
+              {tx('Admin Console', 'Admin Console', 'Consola de administración')}
             </p>
           </div>
         </div>
@@ -1302,17 +1307,17 @@ export function AdminPage() {
           type="button"
           onClick={() => setMobileMenuOpen(false)}
           className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white"
-          aria-label="Fechar menu admin"
+          aria-label={tx("Fechar menu admin", "Close admin menu", "Cerrar menú de administración")}
         >
           <X className="w-5 h-5" />
         </button>
       </div>
 
-      <nav className="flex-1 p-3 space-y-5 overflow-y-auto" aria-label="Menu Administrativo">
+      <nav className="flex-1 p-3 space-y-5 overflow-y-auto" aria-label={tx("Menu Administrativo", "Admin Menu", "Menú de administración")}>
         {ADMIN_NAV_GROUPS.map((group) => (
-          <div key={group.group} className="space-y-1">
+          <div key={navGroupLabel(group.group)} className="space-y-1">
             <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              {group.group}
+              {navGroupLabel(group.group)}
             </p>
             {group.items.map((item) => {
               const Icon = item.icon;
@@ -1333,7 +1338,7 @@ export function AdminPage() {
                   style={active ? { backgroundColor: 'var(--ms-accent)' } : undefined}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  <span className="truncate">{navItemLabel(item.label)}</span>
                 </button>
               );
             })}
@@ -1346,7 +1351,7 @@ export function AdminPage() {
           to="/"
           className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-200 bg-white/5 hover:bg-white/10"
         >
-          <span>Abrir Site Público</span>
+          <span>{tx('Abrir Site Público', 'Open Public Site', 'Abrir sitio público')}</span>
           <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
         </Link>
         <button
@@ -1355,7 +1360,7 @@ export function AdminPage() {
           className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-red-300 hover:bg-red-500/10 cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
-          Encerrar Sessão
+          {tx('Encerrar Sessão', 'Sign Out', 'Cerrar sesión')}
         </button>
       </div>
     </div>
@@ -1390,17 +1395,17 @@ export function AdminPage() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              aria-label="Abrir navegação administrativa"
+              aria-label={tx("Abrir navegação administrativa", "Open admin navigation", "Abrir navegación de administración")}
               className="lg:hidden p-2 rounded-xl bg-white/5 hover:bg-white/10 cursor-pointer"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
               <p className="text-[11px] font-mono-tabular text-slate-400">
-                Administração / {TAB_TITLES[activeTab]}
+                {tx('Administração', 'Administration', 'Administración')} / {tabTitle(activeTab)}
               </p>
               <h1 className="font-display text-base sm:text-lg font-bold text-white truncate">
-                {TAB_TITLES[activeTab]}
+                {tabTitle(activeTab)}
               </h1>
             </div>
           </div>
@@ -1412,7 +1417,7 @@ export function AdminPage() {
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Atualizar</span>
+              <span className="hidden sm:inline">{tx('Atualizar', 'Refresh', 'Actualizar')}</span>
             </button>
             <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300">
               <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
@@ -1434,7 +1439,7 @@ export function AdminPage() {
               <button
                 type="button"
                 onClick={() => setErrorMsg(null)}
-                aria-label="Fechar alerta"
+                aria-label={tx("Fechar alerta", "Dismiss alert", "Cerrar alerta")}
                 className="text-red-300 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1465,38 +1470,38 @@ export function AdminPage() {
                 <div className="space-y-6">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div className="rounded-2xl bg-[#0c1224] border border-white/10 p-5">
-                      <p className="text-xs text-slate-400">Total de Usuários</p>
+                      <p className="text-xs text-slate-400">{tx('Total de Usuários', 'Total Users', 'Total de usuarios')}</p>
                       <p className="font-display text-2xl font-extrabold text-white mt-1 font-mono-tabular">
                         {stats.totalUsers}
                       </p>
                       <p className="text-xs text-sky-400 mt-1 font-mono-tabular">
-                        {stats.activeUsers} contas ativas
+                        {stats.activeUsers} {tx('contas ativas', 'active accounts', 'cuentas activas')}
                       </p>
                     </div>
                     <div className="rounded-2xl bg-[#0c1224] border border-white/10 p-5">
-                      <p className="text-xs text-slate-400">Catálogo Sincronizado</p>
+                      <p className="text-xs text-slate-400">{tx('Catálogo Sincronizado', 'Catalog Synced', 'Catálogo sincronizado')}</p>
                       <p className="font-display text-2xl font-extrabold text-white mt-1 font-mono-tabular">
                         {stats.catalogMovies + stats.catalogSeries}
                       </p>
                       <p className="text-xs text-slate-400 mt-1 font-mono-tabular">
-                        {stats.catalogMovies} filmes · {stats.catalogSeries} séries
+                        {stats.catalogMovies} {tx('filmes', 'movies', 'películas')} · {stats.catalogSeries} {tx('séries', 'series', 'series')}
                       </p>
                     </div>
                     <div className="rounded-2xl bg-[#0c1224] border border-white/10 p-5">
-                      <p className="text-xs text-slate-400">Reproduções Totais</p>
+                      <p className="text-xs text-slate-400">{tx('Reproduções Totais', 'Total Plays', 'Reproducciones totales')}</p>
                       <p className="font-display text-2xl font-extrabold text-white mt-1 font-mono-tabular">
                         {stats.totalPlaybacks}
                       </p>
                       <p className="text-xs text-slate-400 mt-1 font-mono-tabular">
-                        {customCatalog.length} títulos customizados
+                        {customCatalog.length} {tx('títulos customizados', 'custom titles', 'títulos personalizados')}
                       </p>
                     </div>
                     <div className="rounded-2xl bg-[#0c1224] border border-white/10 p-5">
-                      <p className="text-xs text-slate-400">Canais & Assinaturas</p>
+                      <p className="text-xs text-slate-400">{tx('Canais & Assinaturas', 'Channels & Subscriptions', 'Canales y suscripciones')}</p>
                       <p className="font-display text-2xl font-extrabold text-white mt-1 font-mono-tabular">
                         {stats.channelsCount} / {stats.activeSubscriptions}
                       </p>
-                      <p className="text-xs text-slate-400 mt-1">Canais / Planos ativos</p>
+                      <p className="text-xs text-slate-400 mt-1">{tx('Canais / Planos ativos', 'Active channels / plans', 'Canales / planes activos')}</p>
                     </div>
                   </div>
 
@@ -1508,9 +1513,9 @@ export function AdminPage() {
                       className="text-left rounded-2xl bg-[#0c1224] border border-white/10 p-5 hover:border-sky-400/50 transition-colors cursor-pointer space-y-1.5"
                     >
                       <Palette className="w-5 h-5 text-sky-400" />
-                      <p className="text-sm font-bold text-white">Personalizar Site</p>
+                      <p className="text-sm font-bold text-white">{tx('Personalizar Site', 'Customize Site', 'Personalizar sitio')}</p>
                       <p className="text-xs text-slate-400">
-                        Alterar nome, logo, tema padrão, cor de destaque e módulos.
+                        {tx('Alterar nome, logo, tema padrão, cor de destaque e módulos.', 'Change the name, logo, default theme, accent color, and modules.', 'Cambiar nombre, logotipo, tema predeterminado, color de énfasis y módulos.')}
                       </p>
                     </button>
                     <button
@@ -1519,9 +1524,9 @@ export function AdminPage() {
                       className="text-left rounded-2xl bg-[#0c1224] border border-white/10 p-5 hover:border-sky-400/50 transition-colors cursor-pointer space-y-1.5"
                     >
                       <KeyRound className="w-5 h-5 text-sky-400" />
-                      <p className="text-sm font-bold text-white">Fontes de API</p>
+                      <p className="text-sm font-bold text-white">{tx('Fontes de API', 'API Sources', 'Fuentes API')}</p>
                       <p className="text-xs text-slate-400">
-                        Trocar origem do catálogo (TMDB/Demo/Custom), idioma e IA.
+                        {tx('Trocar origem do catálogo (TMDB/Demo/Custom), idioma e IA.', 'Change catalog source (TMDB/Demo/Custom), language, and AI.', 'Cambiar el origen del catálogo (TMDB/Demo/Custom), idioma e IA.')}
                       </p>
                     </button>
                     <button
@@ -1530,9 +1535,9 @@ export function AdminPage() {
                       className="text-left rounded-2xl bg-[#0c1224] border border-white/10 p-5 hover:border-sky-400/50 transition-colors cursor-pointer space-y-1.5"
                     >
                       <Play className="w-5 h-5 text-sky-400" />
-                      <p className="text-sm font-bold text-white">Players & Embed</p>
+                      <p className="text-sm font-bold text-white">{tx('Players & Embed', 'Players & Embed', 'Reproductores e inserción')}</p>
                       <p className="text-xs text-slate-400">
-                        Configurar domínios, fallback automático e templates customizados.
+                        {tx('Configurar domínios, fallback automático e templates customizados.', 'Configure domains, automatic fallback, and custom templates.', 'Configurar dominios, fallback automático y plantillas personalizadas.')}
                       </p>
                     </button>
                     <button
@@ -1541,9 +1546,9 @@ export function AdminPage() {
                       className="text-left rounded-2xl bg-[#0c1224] border border-white/10 p-5 hover:border-sky-400/50 transition-colors cursor-pointer space-y-1.5"
                     >
                       <Film className="w-5 h-5 text-sky-400" />
-                      <p className="text-sm font-bold text-white">Catálogo & Mídias</p>
+                      <p className="text-sm font-bold text-white">{tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios')}</p>
                       <p className="text-xs text-slate-400">
-                        Adicionar ou editar filmes, séries, capas e URLs personalizadas.
+                        {tx('Adicionar ou editar filmes, séries, capas e URLs personalizadas.', 'Add or edit movies, series, artwork, and custom URLs.', 'Añadir o editar películas, series, portadas y URL personalizadas.')}
                       </p>
                     </button>
                   </div>
@@ -1551,7 +1556,7 @@ export function AdminPage() {
                   {/* Usage Chart */}
                   <div className="rounded-2xl bg-[#0c1224] border border-white/10 p-6 space-y-4">
                     <h2 className="font-display text-base font-bold text-white">
-                      Visualizações e Buscas (Últimos 7 dias)
+                      {tx('Visualizações e Buscas (Últimos 7 dias)', 'Views & Searches (Last 7 Days)', 'Visualizaciones y búsquedas (últimos 7 días)')}
                     </h2>
                     <div className="grid grid-cols-7 gap-3 items-end h-44 pt-4">
                       {stats.usageSeries.map((day) => {
@@ -1595,7 +1600,7 @@ export function AdminPage() {
 
                       <div>
                         <label htmlFor="site-name" className="block text-xs text-slate-300 mb-1">
-                          Nome da Plataforma
+                          {tx('Nome da Plataforma', 'Platform Name', 'Nombre de la plataforma')}
                         </label>
                         <input
                           id="site-name"
@@ -1645,7 +1650,7 @@ export function AdminPage() {
 
                       <div>
                         <label htmlFor="site-footer" className="block text-xs text-slate-300 mb-1">
-                          Texto do Rodapé Lateral
+                          {tx('Texto do Rodapé', 'Footer Text', 'Texto del pie de página')} Lateral
                         </label>
                         <input
                           id="site-footer"
@@ -1697,7 +1702,7 @@ export function AdminPage() {
                         <div className="flex items-center gap-2.5">
                           <input
                             type="color"
-                            aria-label="Seletor visual da cor principal"
+                            aria-label={tx('Seletor visual da cor principal', 'Primary color picker', 'Selector del color principal')}
                             value={
                               siteDraft.accentColorHex
                                 ? `#${siteDraft.accentColorHex.replace('#', '')}`
@@ -1776,7 +1781,7 @@ export function AdminPage() {
                       {[
                         {
                           key: 'enableChannels' as const,
-                          title: 'Página de Canais Ao Vivo',
+                          title: tx('Página de Canais Ao Vivo', 'Live Channels page', 'Página de canales en vivo'),
                           desc: 'Exibe a aba Canais no menu principal.',
                         },
                         {
@@ -1830,7 +1835,7 @@ export function AdminPage() {
                             maintenanceMessage: e.target.value,
                           })
                         }
-                        placeholder="Mensagem exibida no banner quando o Modo Manutenção estiver ativo"
+                        placeholder={tx('Mensagem exibida no banner quando o Modo Manutenção estiver ativo', 'Message shown in the banner while maintenance mode is enabled', 'Mensaje mostrado en el banner cuando el modo de mantenimiento está activo')}
                         className="w-full h-10 px-3.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white"
                       />
                     </div>
@@ -1951,8 +1956,8 @@ export function AdminPage() {
                             onChange={(e) => setMediaType(e.target.value as MediaType)}
                             className="w-full h-10 px-3 rounded-xl bg-black/40 border border-white/10 text-sm text-white"
                           >
-                            <option value="movie">Filme</option>
-                            <option value="tv">Série</option>
+                            <option value="movie">{tx('Filme', 'Movie', 'Película')}</option>
+                            <option value="tv">{tx('Série', 'Series', 'Serie')}</option>
                           </select>
                         </div>
                         <div>
@@ -2111,7 +2116,7 @@ export function AdminPage() {
                       </h2>
                       {customCatalog.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-white/15 p-8 text-center text-sm text-slate-400">
-                          Nenhum título customizado ainda. Use o formulário ao lado para adicionar um novo filme/série ou personalizar um título existente pelo ID TMDB.
+                          {tx('Nenhum título customizado ainda. Use o formulário ao lado para adicionar um novo filme/série ou personalizar um título existente pelo ID TMDB.', 'No custom titles yet. Use the form beside this panel to add a movie or series, or customize an existing title by TMDB ID.', 'Todavía no hay títulos personalizados. Usa el formulario para añadir una película o serie, o personaliza un título existente mediante su ID de TMDB.')}
                         </div>
                       ) : (
                         <div className="space-y-3">
@@ -2200,7 +2205,7 @@ export function AdminPage() {
 
                     <div>
                       <label htmlFor="ch-name" className="block text-xs text-slate-300 mb-1">
-                        Nome da Emissora / Canal
+                        {tx('Nome da Emissora / Canal', 'Station / Channel Name', 'Nombre de la emisora / canal')}
                       </label>
                       <input
                         id="ch-name"
@@ -2222,12 +2227,12 @@ export function AdminPage() {
                         onChange={(e) => setChCategory(e.target.value as ChannelCategory)}
                         className="w-full h-10 px-3.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white"
                       >
-                        <option value="Notícias">Notícias</option>
-                        <option value="Esportes">Esportes</option>
-                        <option value="Entretenimento">Entretenimento</option>
-                        <option value="Filmes">Filmes</option>
-                        <option value="Variedades">Variedades</option>
-                        <option value="Infantil">Infantil</option>
+                        <option value="Notícias">{tx('Notícias', 'News', 'Noticias')}</option>
+                        <option value="Esportes">{tx('Esportes', 'Sports', 'Deportes')}</option>
+                        <option value="Entretenimento">{tx('Entretenimento', 'Entertainment', 'Entretenimiento')}</option>
+                        <option value="Filmes">{tx('Filmes', 'Movies', 'Películas')}</option>
+                        <option value="Variedades">{tx('Variedades', 'Variety', 'Variedades')}</option>
+                        <option value="Infantil">{tx('Infantil', 'Kids', 'Infantil')}</option>
                       </select>
                     </div>
                     <div>
@@ -2246,7 +2251,7 @@ export function AdminPage() {
                     </div>
                     <div>
                       <label htmlFor="ch-logo" className="block text-xs text-slate-300 mb-1">
-                        URL do Logotipo (opcional)
+                        {tx('URL do Logo', 'Logo URL', 'URL del logotipo')}tipo (opcional)
                       </label>
                       <input
                         id="ch-logo"
@@ -2290,10 +2295,10 @@ export function AdminPage() {
 
                   <div className="lg:col-span-7 rounded-2xl bg-[#0c1224] border border-white/10 p-6 space-y-3">
                     <h2 className="font-display text-base font-bold text-white">
-                      Canais Cadastrados ({channels.length})
+                      {tx('Canais Cadastrados', 'Registered Channels', 'Canales registrados')} ({channels.length})
                     </h2>
                     {channels.length === 0 ? (
-                      <p className="text-sm text-slate-400">Nenhum canal cadastrado ainda.</p>
+                      <p className="text-sm text-slate-400">{tx('Nenhum canal cadastrado ainda.', 'No channels registered yet.', 'Todavía no hay canales registrados.')}</p>
                     ) : (
                       <div className="space-y-2.5">
                         {channels.map((ch) => (
@@ -2385,7 +2390,7 @@ export function AdminPage() {
                         type="search"
                         value={userSearch}
                         onChange={(e) => setUserSearch(e.target.value)}
-                        placeholder="Filtrar por nome ou e-mail..."
+                        placeholder={tx('Filtrar por nome ou e-mail...', 'Filter by name or email...', 'Filtrar por nombre o correo...')}
                         className="h-9 px-3.5 rounded-xl bg-black/40 border border-white/10 text-xs text-white w-full sm:w-64"
                       />
                     </div>
@@ -2417,8 +2422,8 @@ export function AdminPage() {
                                   aria-label={`Permissão de ${u.email}`}
                                   className="px-2.5 py-1 rounded-lg bg-black/40 border border-white/10 text-xs text-white"
                                 >
-                                  <option value="user">Usuário</option>
-                                  <option value="admin">Administrador</option>
+                                  <option value="user">{tx('Usuário', 'User', 'Usuario')}</option>
+                                  <option value="admin">{tx('Administrador', 'Administrator', 'Administrador')}</option>
                                 </select>
                               </td>
                               <td className="p-4">
@@ -2431,16 +2436,16 @@ export function AdminPage() {
                                   className="px-2.5 py-1 rounded-lg bg-black/40 border border-white/10 text-xs text-sky-300 uppercase"
                                 >
                                   <option value="free">Free</option>
-                                  <option value="monthly">Mensal</option>
-                                  <option value="quarterly">Trimestral</option>
-                                  <option value="annual">Anual</option>
+                                  <option value="monthly">{tx('Mensal', 'Monthly', 'Mensual')}</option>
+                                  <option value="quarterly">{tx('Trimestral', 'Quarterly', 'Trimestral')}</option>
+                                  <option value="annual">{tx('Anual', 'Annual', 'Anual')}</option>
                                 </select>
                               </td>
                               <td className="p-4 text-xs">
                                 {u.blocked ? (
-                                  <span className="text-red-300">Bloqueado</span>
+                                  <span className="text-red-300">{tx('Bloqueado', 'Blocked', 'Bloqueado')}</span>
                                 ) : (
-                                  <span className="text-emerald-300">Ativo</span>
+                                  <span className="text-emerald-300">{tx('Ativo', 'Active', 'Activo')}</span>
                                 )}
                               </td>
                               <td className="p-4 text-right">

@@ -15,6 +15,8 @@ import type {
 import { DemoBanner } from '../components/DemoBanner';
 import { MediaCard } from '../components/MediaCard';
 import { apiRequest } from '../services/apiClient';
+import { useAuth } from '../contexts/AuthContext';
+import { translate } from '../i18n';
 
 interface QuickCategoryItem {
   id: string;
@@ -64,6 +66,27 @@ function parseSortParam(raw: string | null): CatalogSortBy {
 }
 
 export function ExplorePage() {
+  const { activeProfile, profile } = useAuth();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
+  const tr = (key: Parameters<typeof translate>[1]) => translate(locale, key);
+  const quickCategoryLabel = (id: string, fallback: string) => {
+    const labels: Record<string, [string, string, string]> = {
+      all: ['Todos', 'All', 'Todos'], movie: ['Filmes', 'Movies', 'Películas'],
+      tv: ['Séries', 'Series', 'Series'], novelas: ['Novelas', 'Soap operas', 'Telenovelas'],
+      animes: ['Animes', 'Anime', 'Anime'], doramas: ['Doramas', 'K-dramas', 'Dramas coreanos'],
+      brasil: ['Brasil', 'Brazil', 'Brasil'], '16': ['Animações', 'Animation', 'Animación'],
+      '10762': ['Infantil', 'Kids', 'Infantil'], '99': ['Documentários', 'Documentaries', 'Documentales'],
+      '28': ['Ação', 'Action', 'Acción'], '12': ['Aventura', 'Adventure', 'Aventura'],
+      '35': ['Comédia', 'Comedy', 'Comedia'], '18': ['Drama', 'Drama', 'Drama'],
+      '27': ['Terror', 'Horror', 'Terror'], '878': ['Ficção Científica', 'Science Fiction', 'Ciencia ficción'],
+      '14': ['Fantasia', 'Fantasy', 'Fantasía'], '10749': ['Romance', 'Romance', 'Romance'],
+      '53': ['Suspense', 'Thriller', 'Suspense'], '80': ['Crime', 'Crime', 'Crimen'],
+      '9648': ['Mistério', 'Mystery', 'Misterio'], '10751': ['Família', 'Family', 'Familia'],
+    };
+    const values = labels[id];
+    if (!values) return fallback;
+    return locale.toLowerCase().startsWith('en') ? values[1] : locale.toLowerCase().startsWith('es') ? values[2] : values[0];
+  };
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [debouncedQuery, setDebouncedQuery] = useState(searchParams.get('q') || '');
@@ -162,7 +185,7 @@ export function ExplorePage() {
       tv: GenreItem[];
       unified?: GenreItem[];
       providers?: WatchProviderOption[];
-    }>('/api/genres')
+    }>('/api/genres?locale=' + encodeURIComponent(locale))
       .then((res) =>
         setGenres({
           movie: res.movie ?? [],
@@ -172,7 +195,7 @@ export function ExplorePage() {
         })
       )
       .catch(() => {});
-  }, []);
+  }, [locale]);
 
   const syncUrlParams = useCallback(
     (overrides: Partial<{
@@ -226,6 +249,7 @@ export function ExplorePage() {
       try {
         const params = new URLSearchParams();
         params.set('type', mediaType);
+        params.set('locale', locale);
         params.set('sortBy', sortBy);
         params.set('page', String(targetPage));
         if (genreId) params.set('genreId', genreId);
@@ -262,7 +286,7 @@ export function ExplorePage() {
         setLoadingMore(false);
       }
     },
-    [country, debouncedQuery, decade, genreId, language, mediaType, minRating, provider, sortBy, year]
+    [country, debouncedQuery, decade, genreId, language, locale, mediaType, minRating, provider, sortBy, year]
   );
 
   useEffect(() => {
@@ -361,10 +385,10 @@ export function ExplorePage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
-            Explorar Catálogo TMDB
+            {tr('explore.title')}
           </h1>
           <p className="text-sm text-slate-400 mt-1 font-mono-tabular">
-            {totalResults.toLocaleString('pt-BR')} resultados disponíveis · Página {page} de {totalPages}
+            {totalResults.toLocaleString(locale)} {tr('explore.resultsAvailable')} · {tr('explore.page')} {page} de {totalPages}
           </p>
         </div>
 
@@ -376,7 +400,7 @@ export function ExplorePage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl ms-glass text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
             >
               <X className="w-4 h-4" aria-hidden="true" />
-              Limpar
+              {tr('explore.clear')}
             </button>
           )}
           <button
@@ -385,13 +409,13 @@ export function ExplorePage() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl ms-glass text-sm font-medium text-white hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
           >
             <SlidersHorizontal className="w-4 h-4 text-sky-400" aria-hidden="true" />
-            {showAdvanced ? 'Ocultar Filtros' : 'Filtros Avançados'}
+            {showAdvanced ? tr('explore.hideFilters') : tr('explore.advancedFilters')}
           </button>
         </div>
       </div>
 
       {/* Category Filter Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto ms-scrollbar-hide pb-1" role="group" aria-label="Categorias rápidas">
+      <div className="flex items-center gap-2 overflow-x-auto ms-scrollbar-hide pb-1" role="group" aria-label={tr('explore.quickCategories')}>
         {QUICK_CATEGORIES.map((cat) => {
           const isActive =
             mediaType === cat.type &&
@@ -408,7 +432,7 @@ export function ExplorePage() {
               }`}
               style={isActive ? { backgroundColor: 'var(--ms-accent)' } : undefined}
             >
-              {cat.label}
+              {quickCategoryLabel(cat.id, cat.label)}
             </button>
           );
         })}
@@ -423,8 +447,8 @@ export function ExplorePage() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar título, ator, diretor, ID TMDB (ex: tv/47) ou IMDb (tt...)..."
-              aria-label="Pesquisar em todo o catálogo TMDB"
+              placeholder={tr('explore.searchPlaceholder')}
+              aria-label={tr('explore.searchLabel')}
               className="w-full h-11 pl-10 pr-4 rounded-xl bg-black/40 border text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400/60"
               style={{ borderColor: 'var(--ms-border)' }}
             />
@@ -438,13 +462,13 @@ export function ExplorePage() {
               setPage(1);
               syncUrlParams({ type: nextType, page: 1 });
             }}
-            aria-label="Filtrar por formato"
+            aria-label={tr('explore.filterFormat')}
             className="h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white focus:outline-none"
             style={{ borderColor: 'var(--ms-border)' }}
           >
-            <option value="all">Filmes e Séries</option>
-            <option value="movie">Somente Filmes</option>
-            <option value="tv">Somente Séries</option>
+            <option value="all">{tr('explore.allContent')}</option>
+            <option value="movie">{tr('explore.moviesOnly')}</option>
+            <option value="tv">{tr('explore.seriesOnly')}</option>
           </select>
 
           <select
@@ -455,16 +479,16 @@ export function ExplorePage() {
               setPage(1);
               syncUrlParams({ sort: nextSort, page: 1 });
             }}
-            aria-label="Ordenar resultados"
+            aria-label={tr('explore.sort')}
             className="h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white focus:outline-none"
             style={{ borderColor: 'var(--ms-border)' }}
           >
-            <option value="popularity">Mais Populares</option>
-            <option value="rating">Melhor Avaliação</option>
-            <option value="votes">Mais Votados</option>
-            <option value="release_date">Lançamentos Recentes</option>
-            <option value="release_date_asc">Mais Antigos (Clássicos)</option>
-            <option value="title_asc">Ordem Alfabética (A–Z)</option>
+            <option value="popularity">{tr('explore.popular')}</option>
+            <option value="rating">{tr('explore.bestRating')}</option>
+            <option value="votes">{tr('explore.votes')}</option>
+            <option value="release_date">{tr('explore.recent')}</option>
+            <option value="release_date_asc">{tr('explore.oldest')}</option>
+            <option value="title_asc">{tr('explore.alphabetical')}</option>
           </select>
         </div>
 
@@ -486,7 +510,7 @@ export function ExplorePage() {
                 className="w-full h-10 px-3 rounded-xl bg-black/40 border text-sm text-white"
                 style={{ borderColor: 'var(--ms-border)' }}
               >
-                <option value="">Todos os gêneros</option>
+                <option value="">{tr('explore.allGenres')}</option>
                 {activeGenresList.map((g) => (
                   <option key={g.id} value={String(g.id)}>
                     {g.name}
@@ -511,7 +535,7 @@ export function ExplorePage() {
                 className="w-full h-10 px-3 rounded-xl bg-black/40 border text-sm text-white"
                 style={{ borderColor: 'var(--ms-border)' }}
               >
-                <option value="">Todas as plataformas</option>
+                <option value="">{tr('explore.allPlatforms')}</option>
                 {activeProviders.map((p) => (
                   <option key={p.id} value={String(p.id)}>
                     {p.name}
@@ -537,7 +561,7 @@ export function ExplorePage() {
                 className="w-full h-10 px-3 rounded-xl bg-black/40 border text-sm text-white"
                 style={{ borderColor: 'var(--ms-border)' }}
               >
-                <option value="">Qualquer época</option>
+                <option value="">{tr('explore.anyEra')}</option>
                 {CATALOG_DECADES.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.label}
@@ -585,7 +609,7 @@ export function ExplorePage() {
                 className="w-full h-10 px-3 rounded-xl bg-black/40 border text-sm text-white"
                 style={{ borderColor: 'var(--ms-border)' }}
               >
-                <option value="">Qualquer nota</option>
+                <option value="">{tr('explore.anyRating')}</option>
                 <option value="5">5.0+ TMDB</option>
                 <option value="6">6.0+ TMDB</option>
                 <option value="7">7.0+ TMDB</option>
@@ -609,7 +633,7 @@ export function ExplorePage() {
                 className="w-full h-10 px-3 rounded-xl bg-black/40 border text-sm text-white"
                 style={{ borderColor: 'var(--ms-border)' }}
               >
-                <option value="all">Todos os idiomas</option>
+                <option value="all">{tr('explore.allLanguages')}</option>
                 <option value="pt">Português</option>
                 <option value="en">Inglês</option>
                 <option value="es">Espanhol</option>
@@ -640,7 +664,7 @@ export function ExplorePage() {
                 className="w-full h-10 px-3 rounded-xl bg-black/40 border text-sm text-white"
                 style={{ borderColor: 'var(--ms-border)' }}
               >
-                <option value="all">Todos os países</option>
+                <option value="all">{tr('explore.allCountries')}</option>
                 <option value="BR">Brasil</option>
                 <option value="US">Estados Unidos</option>
                 <option value="GB">Reino Unido</option>
@@ -671,10 +695,10 @@ export function ExplorePage() {
         <div className="ms-glass rounded-2xl p-10 text-center space-y-3">
           <Filter className="w-8 h-8 text-sky-400 mx-auto" aria-hidden="true" />
           <h2 className="font-display text-lg font-bold text-white">
-            Nenhum título encontrado com esses filtros
+            {tr('explore.noResultsFiltered')}
           </h2>
           <p className="text-sm text-slate-400">
-            Ajuste a pesquisa ou limpe os filtros para explorar todos os filmes e séries do TMDB.
+            {tr('explore.adjustFilters')}
           </p>
           <button
             type="button"
@@ -682,7 +706,7 @@ export function ExplorePage() {
             className="px-4 py-2 rounded-xl text-sm font-semibold text-white cursor-pointer"
             style={{ backgroundColor: 'var(--ms-accent)' }}
           >
-            Limpar filtros
+            {tr('explore.clearFilters')}
           </button>
         </div>
       ) : (
@@ -704,8 +728,8 @@ export function ExplorePage() {
                   style={{ backgroundColor: 'var(--ms-accent)' }}
                 >
                   {loadingMore
-                    ? 'Carregando mais títulos...'
-                    : `Carregar mais na grade (Página ${page + 1} de ${totalPages})`}
+                    ? tr('explore.loadingMore')
+                    : `${tr('explore.loadMore')} ${page + 1} de ${totalPages})`}
                 </button>
               )}
 
@@ -714,11 +738,11 @@ export function ExplorePage() {
                   type="button"
                   disabled={page <= 1}
                   onClick={() => goToPage(page - 1)}
-                  aria-label="Página anterior"
+                  aria-label={tr('explore.previousPage')}
                   className="min-h-[40px] px-3 rounded-xl ms-glass text-xs sm:text-sm font-medium text-slate-200 hover:text-white disabled:opacity-40 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                  Anterior
+                  {tr('explore.previous')}
                 </button>
 
                 {pageButtons.map((entry, idx) =>
@@ -748,10 +772,10 @@ export function ExplorePage() {
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => goToPage(page + 1)}
-                  aria-label="Próxima página"
+                  aria-label={tr('explore.nextPage')}
                   className="min-h-[40px] px-3 rounded-xl ms-glass text-xs sm:text-sm font-medium text-slate-200 hover:text-white disabled:opacity-40 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
                 >
-                  Próxima
+                  {tr('explore.next')}
                   <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
 
@@ -762,8 +786,8 @@ export function ExplorePage() {
                     max={totalPages}
                     value={jumpPageInput}
                     onChange={(e) => setJumpPageInput(e.target.value)}
-                    placeholder="Pág."
-                    aria-label="Ir para página específica"
+                    placeholder={tr('explore.pagePlaceholder')}
+                    aria-label={tr('explore.goToPage')}
                     className="w-20 h-10 px-2.5 rounded-xl bg-black/40 border text-xs sm:text-sm text-white font-mono-tabular"
                     style={{ borderColor: 'var(--ms-border)' }}
                   />
@@ -771,7 +795,7 @@ export function ExplorePage() {
                     type="submit"
                     className="h-10 px-3 rounded-xl ms-glass text-xs font-semibold text-sky-300 hover:text-white cursor-pointer whitespace-nowrap"
                   >
-                    Ir
+                    {tr('explore.go')}
                   </button>
                 </form>
               </div>

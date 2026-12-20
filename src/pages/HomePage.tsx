@@ -8,6 +8,7 @@ import { DemoBanner } from '../components/DemoBanner';
 import { MediaRow } from '../components/MediaRow';
 import { useAuth } from '../contexts/AuthContext';
 import { apiRequest } from '../services/apiClient';
+import { translate } from '../i18n';
 
 interface HomeCatalogPayload {
   featured: MediaItem | null;
@@ -30,7 +31,9 @@ interface HomeCatalogPayload {
 }
 
 export function HomePage() {
-  const { history, isFavorite, toggleFavorite, removeFromHistory } = useAuth();
+  const { history, isFavorite, toggleFavorite, removeFromHistory, activeProfile, profile } = useAuth();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
+  const tr = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const [data, setData] = useState<HomeCatalogPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +42,7 @@ export function HomePage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    apiRequest<HomeCatalogPayload>('/api/catalog/home')
+    apiRequest<HomeCatalogPayload>(`/api/catalog/home?locale=${encodeURIComponent(locale)}`)
       .then((res) => {
         if (!active) return;
         setData(res);
@@ -47,7 +50,7 @@ export function HomePage() {
       })
       .catch((err) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Erro ao carregar catálogo.');
+        setError(err instanceof Error ? err.message : tr('home.catalogError'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -55,7 +58,7 @@ export function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [locale]);
 
   const heroPool = data?.trending?.slice(0, 5) ?? [];
   const featured = heroPool[heroIdx] ?? data?.featured ?? null;
@@ -90,7 +93,7 @@ export function HomePage() {
         <h1 className="font-display text-xl font-bold text-white">
           Não foi possível carregar o catálogo
         </h1>
-        <p className="text-sm text-slate-300">{error || 'Tente novamente em alguns instantes.'}</p>
+        <p className="text-sm text-slate-300">{error || tr('home.retryDescription')}</p>
         <button
           type="button"
           onClick={() => window.location.reload()}
@@ -135,7 +138,7 @@ export function HomePage() {
 
           <div className="relative z-10 p-6 sm:p-10 max-w-2xl space-y-4">
             <div className="flex items-center gap-2 text-xs sm:text-sm text-sky-300 font-medium">
-              <span>{featured.mediaType === 'tv' ? 'Série em Destaque' : 'Filme em Destaque'}</span>
+              <span>{featured.mediaType === 'tv' ? tr('home.featuredSeries') : tr('home.featuredMovie')}</span>
               <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1 text-amber-400 font-mono-tabular">
                 <Star className="w-3.5 h-3.5 fill-amber-400" aria-hidden="true" />
@@ -203,7 +206,7 @@ export function HomePage() {
             </div>
 
             {heroPool.length > 1 && (
-              <div className="flex items-center gap-2 pt-2" role="tablist" aria-label="Destaques">
+              <div className="flex items-center gap-2 pt-2" role="tablist" aria-label={tr('home.catalog')}>
                 {heroPool.map((item, idx) => (
                   <button
                     key={`${item.mediaType}-${item.tmdbId}`}
@@ -224,9 +227,9 @@ export function HomePage() {
       )}
 
       {/* Quick Genre & Streaming Bar */}
-      <section className="space-y-3" aria-label="Categorias e plataformas TMDB">
+      <section className="space-y-3" aria-label={tr('home.catalog')}>
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-lg font-bold text-white">Explorar Catálogo TMDB</h2>
+          <h2 className="font-display text-lg font-bold text-white">{tr('home.catalog')}</h2>
           <div className="flex items-center gap-4">
             <Link
               to="/explore"
@@ -320,7 +323,7 @@ export function HomePage() {
       </section>
 
       {history.length > 0 && (
-        <section className="space-y-3" aria-label="Continuar Assistindo">
+        <section className="space-y-3" aria-label={tr('home.continueWatching')}>
           <div className="flex items-center justify-between gap-4">
             <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-white">
               Continuar Assistindo
@@ -384,7 +387,7 @@ export function HomePage() {
                         <span className="px-2 py-0.5 rounded-md bg-black/75 border border-white/15">
                           {item.mediaType === 'tv' && item.seasonNumber
                             ? `T${item.seasonNumber} · Ep.${item.episodeNumber || 1}`
-                            : 'Filme'}
+                            : tr('home.movie')}
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-black/75 border border-white/15">
                           {pct}%
@@ -415,7 +418,7 @@ export function HomePage() {
                       void removeFromHistory(item.tmdbId, item.mediaType);
                     }}
                     aria-label={`Remover ${item.title} de Continuar Assistindo`}
-                    title="Remover de Continuar Assistindo"
+                    title={tr('home.removeContinue')}
                     className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-black/75 border border-white/15 text-slate-200 hover:text-white hover:bg-red-600/80 flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -428,26 +431,26 @@ export function HomePage() {
       )}
 
       <MediaRow
-        title="Tendências da Semana"
+        title={tr('home.weeklyTrends')}
         items={data.trending}
         seeMoreTo="/explore"
       />
 
       <MediaRow
-        title="Filmes Populares"
+        title={tr('home.popularMovies')}
         items={data.popularMovies}
         seeMoreTo="/explore?type=movie"
       />
 
       <MediaRow
-        title="Séries Populares"
+        title={tr('home.popularSeries')}
         items={data.popularSeries}
         seeMoreTo="/explore?type=tv"
       />
 
       {data.onAirSeries && data.onAirSeries.length > 0 && (
         <MediaRow
-          title="Séries no Ar e Episódios de Hoje"
+          title={tr('home.onAir')}
           items={data.onAirSeries}
           seeMoreTo="/explore?type=tv&sort=release_date"
         />
@@ -455,7 +458,7 @@ export function HomePage() {
 
       {data.novelas && data.novelas.length > 0 && (
         <MediaRow
-          title="Novelas e Dramaturgia"
+          title={tr('home.drama')}
           items={data.novelas}
           seeMoreTo="/explore?type=tv&genre=10766"
         />
@@ -463,7 +466,7 @@ export function HomePage() {
 
       {data.animes && data.animes.length > 0 && (
         <MediaRow
-          title="Animes e Animações"
+          title={tr('home.animations')}
           items={data.animes}
           seeMoreTo="/explore?genre=16&lang=ja"
         />
@@ -471,7 +474,7 @@ export function HomePage() {
 
       {data.brazilian && data.brazilian.length > 0 && (
         <MediaRow
-          title="Cinema e Séries do Brasil"
+          title={tr('home.brazilianCinema')}
           items={data.brazilian}
           seeMoreTo="/explore?country=BR"
         />
@@ -479,14 +482,14 @@ export function HomePage() {
 
       {data.doramas && data.doramas.length > 0 && (
         <MediaRow
-          title="Doramas e Produções Asiáticas"
+          title={tr('home.asian')}
           items={data.doramas}
           seeMoreTo="/explore?type=tv&country=KR"
         />
       )}
 
       <MediaRow
-        title="Lançamentos e Em Cartaz"
+        title={tr('home.releases')}
         items={Array.from(
           new Map(
             [...data.nowPlayingMovies, ...data.upcomingMovies].map((m) => [
@@ -499,7 +502,7 @@ export function HomePage() {
       />
 
       <MediaRow
-        title="Mais Bem Avaliados"
+        title={tr('home.topRated')}
         items={Array.from(
           new Map(
             [...data.topRatedMovies, ...data.topRatedSeries].map((m) => [

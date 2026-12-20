@@ -297,7 +297,7 @@ test('buildHlsProxyPlaylist supports signed segment URLs and subtitleUtils guard
   );
 });
 
-test('consolidateAudioOptionsByLanguage hides server names, drops iframes when direct streams exist, and groups backups per language', () => {
+test('consolidateAudioOptionsByLanguage hides server names, preserves iframe fallbacks, and groups backups per language', () => {
   const consolidated = consolidateAudioOptionsByLanguage([
     {
       id: 'embed_pt',
@@ -342,7 +342,9 @@ test('consolidateAudioOptionsByLanguage hides server names, drops iframes when d
   assert.equal(consolidated[0].sourceName, undefined);
   assert.equal(consolidated[0].streamKind, 'hls');
   assert.equal(consolidated[0].streamUrl, '/api/player/hls/pt1/playlist.m3u8');
-  assert.equal(consolidated[0].backupStreams, undefined);
+  assert.deepEqual(consolidated[0].backupStreams, [
+    { streamUrl: 'https://myembed.biz/filme/693134', streamKind: 'iframe' },
+  ]);
 
   assert.equal(consolidated[1].label, 'Inglês / Original');
   assert.equal(consolidated[1].sourceName, undefined);

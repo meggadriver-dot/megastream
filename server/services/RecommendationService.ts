@@ -34,15 +34,26 @@ class RecommendationServiceImpl {
     favorites: FavoriteItem[];
     history: HistoryItem[];
     preferredMediaType?: 'all' | 'movie' | 'tv';
+    locale?: 'pt-BR' | 'en-US' | 'es-ES';
   }): Promise<AIRecommendationResponse> {
     await SystemSettingsService.ensureHydrated();
     const sys = SystemSettingsService.getSettings();
     const maxItems = sys.aiMaxRecommendations || 12;
+    const locale = params.locale || 'pt-BR';
+    const languageName = locale === 'en-US' ? 'English' : locale === 'es-ES' ? 'Spanish' : 'Brazilian Portuguese';
 
     if (sys.aiMode === 'disabled') {
       return {
-        summary: 'As recomendações automáticas por IA estão temporariamente desabilitadas pelo administrador.',
-        strategyNote: 'Recurso desativado nas configurações administrativas.',
+        summary: locale === 'en-US'
+          ? 'AI-powered recommendations are temporarily disabled by the administrator.'
+          : locale === 'es-ES'
+            ? 'Las recomendaciones automáticas por IA están desactivadas temporalmente por el administrador.'
+            : 'As recomendações automáticas por IA estão temporariamente desabilitadas pelo administrador.',
+        strategyNote: locale === 'en-US'
+          ? 'This feature is disabled in the admin settings.'
+          : locale === 'es-ES'
+            ? 'Esta función está desactivada en la configuración de administración.'
+            : 'Recurso desativado nas configurações administrativas.',
         suggestedQueries: [],
         items: [],
         source: 'fallback',
@@ -60,7 +71,8 @@ class RecommendationServiceImpl {
         syncedCatalog,
         favTitles,
         historyTitles,
-        maxItems
+        maxItems,
+        locale
       );
     }
 
@@ -71,7 +83,8 @@ class RecommendationServiceImpl {
         syncedCatalog,
         favTitles,
         historyTitles,
-        maxItems
+        maxItems,
+        locale
       );
     }
 
@@ -89,7 +102,7 @@ class RecommendationServiceImpl {
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: JSON.stringify({
-          pedidoUsuario: userPrompt || 'Recomende os melhores títulos com base no meu perfil.',
+          pedidoUsuario: userPrompt || (locale === 'en-US' ? 'Recommend the best titles based on my profile.' : locale === 'es-ES' ? 'Recomienda los mejores títulos según mi perfil.' : 'Recomende os melhores títulos com base no meu perfil.'),
           tipoPreferido: params.preferredMediaType ?? 'all',
           favoritosUsuario: favTitles,
           historicoRecente: historyTitles,
@@ -97,33 +110,33 @@ class RecommendationServiceImpl {
         }),
         config: {
           systemInstruction:
-            'Você é a IA Inteligente do MegaStream. Sua função é analisar o pedido do usuário, favoritos e histórico, e selecionar SOMENTE títulos reais presentes no catálogo TMDB disponível ou sugerir termos reais de busca TMDB (em português ou inglês) para consultar o TMDB. NUNCA invente filmes, séries, notas ou sinopses. Responda em Português do Brasil de forma objetiva e envolvente.',
+            `You are MegaStream Smart AI. Analyze the user's request, favorites, and watch history. Select ONLY real titles present in the available TMDB catalog or suggest real TMDB search terms. NEVER invent movies, series, ratings, or summaries. Respond in ${languageName} in a clear and engaging way.`,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
               summary: {
                 type: Type.STRING,
-                description: 'Resumo curatorial em português explicando as recomendações.',
+                description: `A concise curated summary in ${languageName} explaining the recommendations.`,
               },
               strategyNote: {
                 type: Type.STRING,
-                description: 'Critérios usados (gênero, ritmo, histórico ou favoritos).',
+                description: `Criteria used (genre, pacing, watch history, or favorites), written in ${languageName}.`,
               },
               matchedTmdbIds: {
                 type: Type.ARRAY,
                 items: { type: Type.INTEGER },
-                description: 'Lista de tmdbId selecionados diretamente do catalogoDisponivel.',
+                description: 'TMDB IDs selected directly from the available catalog.',
               },
               searchQueries: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: 'Até 3 termos reais de busca para consultar o TMDB quando necessário.',
+                description: 'Up to three real search terms for TMDB when needed.',
               },
               genreKeywords: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: 'Sugestões de listas personalizadas ou gêneros compatíveis.',
+                description: 'Suggestions for personalized lists or matching genres.',
               },
             },
             required: ['summary', 'strategyNote', 'matchedTmdbIds', 'searchQueries'],
@@ -150,7 +163,7 @@ class RecommendationServiceImpl {
       if (TMDBService.isConfigured() && (parsed.searchQueries?.length ?? 0) > 0) {
         const searches = await Promise.all(
           (parsed.searchQueries ?? []).slice(0, 3).map((q) =>
-            TMDBService.search(q, params.preferredMediaType ?? 'all', 1).catch(() => null)
+            TMDBService.search(q, params.preferredMediaType ?? 'all', 1, null, locale).catch(() => null)
           )
         );
         for (const res of searches) {
@@ -167,10 +180,10 @@ class RecommendationServiceImpl {
       return {
         summary:
           parsed.summary ||
-          'Selecionamos títulos reais do catálogo TMDB alinhados ao seu perfil e solicitação.',
+          (locale === 'en-US' ? 'We selected real TMDB titles that match your profile and request.' : locale === 'es-ES' ? 'Seleccionamos títulos reales de TMDB que coinciden con tu perfil y solicitud.' : 'Selecionamos títulos reais do catálogo TMDB alinhados ao seu perfil e solicitação.'),
         strategyNote:
           parsed.strategyNote ||
-          'Curadoria combinando análise semântica Gemini e dados oficiais do TMDB.',
+          (locale === 'en-US' ? 'Curation combines Gemini semantic analysis with official TMDB data.' : locale === 'es-ES' ? 'La selección combina el análisis semántico de Gemini con datos oficiales de TMDB.' : 'Curadoria combinando análise semântica Gemini e dados oficiais do TMDB.'),
         suggestedQueries: parsed.genreKeywords ?? parsed.searchQueries ?? [],
         items: finalItems,
         source: TMDBService.isConfigured() ? 'gemini+tmdb' : 'gemini+demo',
@@ -181,7 +194,7 @@ class RecommendationServiceImpl {
         service: 'RecommendationService',
         message: `Fallback de recomendação acionado: ${err instanceof Error ? err.message : String(err)}`,
       });
-      return this.buildDeterministicFallback(userPrompt, syncedCatalog, favTitles, historyTitles, maxItems);
+      return this.buildDeterministicFallback(userPrompt, syncedCatalog, favTitles, historyTitles, maxItems, locale);
     }
   }
 
@@ -190,7 +203,8 @@ class RecommendationServiceImpl {
     catalog: MediaItem[],
     favTitles: string[],
     historyTitles: string[],
-    maxItems = 8
+    maxItems = 8,
+    locale: 'pt-BR' | 'en-US' | 'es-ES' = 'pt-BR'
   ): AIRecommendationResponse {
     const q = prompt.toLowerCase();
     const keywordMatches = catalog.filter((item) => {
@@ -204,20 +218,35 @@ class RecommendationServiceImpl {
       .sort((a, b) => b.voteAverage - a.voteAverage)
       .slice(0, maxItems);
 
-    const contextPieces = [];
-    if (favTitles.length > 0) contextPieces.push(`${favTitles.length} favorito(s)`);
-    if (historyTitles.length > 0) contextPieces.push(`${historyTitles.length} item(ns) no histórico`);
+    const contextPieces: string[] = [];
+    if (favTitles.length > 0) contextPieces.push(locale === 'en-US' ? `${favTitles.length} favorite(s)` : `${favTitles.length} favorito(s)`);
+    if (historyTitles.length > 0) contextPieces.push(locale === 'en-US' ? `${historyTitles.length} history item(s)` : locale === 'es-ES' ? `${historyTitles.length} elementos del historial` : `${historyTitles.length} item(ns) no histórico`);
+
+    const summary = locale === 'en-US'
+      ? (q.length > 0 ? `Catalog results for "${prompt}", ranked by relevance and TMDB rating.` : 'Recommendations based on the highest-rated titles in the available catalog.')
+      : locale === 'es-ES'
+        ? (q.length > 0 ? `Resultados del catálogo para "${prompt}", ordenados por relevancia y puntuación de TMDB.` : 'Recomendaciones basadas en los títulos mejor valorados del catálogo disponible.')
+        : (q.length > 0 ? `Resultados do catálogo para "${prompt}" ordenados por relevância e avaliação TMDB.` : 'Recomendações curadas com base nos títulos mais bem avaliados do catálogo disponível.');
+    const strategyNote = contextPieces.length > 0
+      ? locale === 'en-US'
+        ? `Based on your profile (${contextPieces.join(' and ')}) and real catalog titles.`
+        : locale === 'es-ES'
+          ? `Basado en tu perfil (${contextPieces.join(' y ')}) y títulos reales del catálogo.`
+          : `Baseado no seu perfil (${contextPieces.join(' e ')}) e títulos reais do catálogo.`
+      : locale === 'en-US'
+        ? 'Ranked by TMDB rating and thematic relevance in the loaded catalog.'
+        : locale === 'es-ES'
+          ? 'Ordenado por puntuación de TMDB y relevancia temática en el catálogo cargado.'
+          : 'Ordenação por avaliação TMDB e correspondência temática no catálogo carregado.';
 
     return {
-      summary:
-        q.length > 0
-          ? `Resultados do catálogo para "${prompt}" ordenados por relevância e avaliação TMDB.`
-          : 'Recomendações curadas com base nos títulos mais bem avaliados do catálogo disponível.',
-      strategyNote:
-        contextPieces.length > 0
-          ? `Baseado no seu perfil (${contextPieces.join(' e ')}) e títulos reais do catálogo.`
-          : 'Ordenação por avaliação TMDB e correspondência temática no catálogo carregado.',
-      suggestedQueries: ['Ação e Suspense', 'Ficção Científica Épica', 'Séries Aclamadas'],
+      summary,
+      strategyNote,
+      suggestedQueries: locale === 'en-US'
+        ? ['Action and Thriller', 'Epic Science Fiction', 'Acclaimed Series']
+        : locale === 'es-ES'
+          ? ['Acción y suspense', 'Ciencia ficción épica', 'Series aclamadas']
+          : ['Ação e Suspense', 'Ficção Científica Épica', 'Séries Aclamadas'],
       items: selected,
       source: 'fallback',
     };

@@ -28,6 +28,8 @@ export interface UpsertProfilePayload {
   preferredTheme?: string;
   preferredLanguage?: string;
   preferredQuality?: string;
+  preferredAudioLanguage?: string;
+  preferredSubtitleLanguage?: string;
   autoplayNext?: boolean;
 }
 
@@ -99,6 +101,8 @@ class ProfileServiceImpl {
         payload.preferredQuality === 'auto' || payload.preferredQuality === '720p'
           ? payload.preferredQuality
           : '1080p',
+      preferredAudioLanguage: ['pt', 'en', 'es', 'fr', 'de', 'it', 'ja', 'ko', 'hi', 'ru', 'ar', 'zh', 'nl', 'pl', 'tr', 'original', 'auto'].includes(payload.preferredAudioLanguage || '') ? payload.preferredAudioLanguage! : 'pt',
+      preferredSubtitleLanguage: ['pt', 'en', 'es', 'fr', 'de', 'it', 'ja', 'ko', 'hi', 'ru', 'ar', 'zh', 'nl', 'pl', 'tr', 'off', 'auto'].includes(payload.preferredSubtitleLanguage || '') ? payload.preferredSubtitleLanguage! : 'pt',
       autoplayNext: payload.autoplayNext !== undefined ? Boolean(payload.autoplayNext) : true,
       createdAt: now,
       updatedAt: now,
@@ -182,6 +186,8 @@ class ProfileServiceImpl {
         payload.preferredQuality === '720p'
           ? payload.preferredQuality
           : existing.preferredQuality,
+      preferredAudioLanguage: ['pt', 'en', 'es', 'fr', 'de', 'it', 'ja', 'ko', 'hi', 'ru', 'ar', 'zh', 'nl', 'pl', 'tr', 'original', 'auto'].includes(payload.preferredAudioLanguage || '') ? payload.preferredAudioLanguage! : existing.preferredAudioLanguage || 'pt',
+      preferredSubtitleLanguage: ['pt', 'en', 'es', 'fr', 'de', 'it', 'ja', 'ko', 'hi', 'ru', 'ar', 'zh', 'nl', 'pl', 'tr', 'off', 'auto'].includes(payload.preferredSubtitleLanguage || '') ? payload.preferredSubtitleLanguage! : existing.preferredSubtitleLanguage || 'pt',
       autoplayNext:
         payload.autoplayNext !== undefined
           ? Boolean(payload.autoplayNext)

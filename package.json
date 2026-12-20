@@ -10,7 +10,8 @@
     "build:api": "esbuild server/vercel.ts --bundle --platform=node --format=esm --packages=external --outfile=api/index.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

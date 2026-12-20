@@ -121,6 +121,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'userId', 'name', 'avatarId', 'avatarUrl', 'hasPin', 'pinHash',
           'isKids', 'preferredTheme', 'preferredLanguage', 'preferredQuality',
+          'preferredAudioLanguage', 'preferredSubtitleLanguage',
           'autoplayNext', 'createdAt', 'updatedAt'
         ])
         && data.id is string && data.id == profileId && isValidId(data.id)
@@ -134,6 +135,8 @@ service cloud.firestore {
         && data.preferredTheme in ['cinematografico', 'neon-roxo', 'minimalista', 'gold-premium', '3d-glass']
         && data.preferredLanguage is string && data.preferredLanguage.size() >= 2 && data.preferredLanguage.size() <= 16
         && data.preferredQuality is string && data.preferredQuality.size() >= 2 && data.preferredQuality.size() <= 16
+        && (!('preferredAudioLanguage' in data) || (data.preferredAudioLanguage is string && data.preferredAudioLanguage.size() >= 2 && data.preferredAudioLanguage.size() <= 16))
+        && (!('preferredSubtitleLanguage' in data) || (data.preferredSubtitleLanguage is string && data.preferredSubtitleLanguage.size() >= 2 && data.preferredSubtitleLanguage.size() <= 16))
         && data.autoplayNext is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;

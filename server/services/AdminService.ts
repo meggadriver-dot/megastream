@@ -132,7 +132,7 @@ class AdminServiceImpl {
           statusCode: ok ? 200 : 502,
           latencyMs: Date.now() - started,
           message: ok
-            ? `WatchaPlayer MegaStream operacional (${cfg.sourceMode}) — filmes (${movieRes.audioOptions?.length ?? 1} faixas) e séries (${tvRes.audioOptions?.length ?? 1} faixas) carregando vídeo direto sem anúncios, sem Cloudflare e com failover automático entre fontes.`
+            ? `Resolução de fontes concluída (${cfg.sourceMode}) — filmes: ${movieRes.audioOptions?.length ?? 1} opção(ões), séries: ${tvRes.audioOptions?.length ?? 1} opção(ões). O servidor encontrou candidatos diretos; a reprodução real, áudio e legendas ainda dependem da validação no navegador e do provedor.`
             : `Failover parcial ativo (${cfg.sourceMode}): filmes ${movieClean ? 'OK' : 'indisponível'}, séries ${tvClean ? 'OK' : 'indisponível'}.`,
           detail: `Modo configurado: ${cfg.sourceMode} · Cor: #${cfg.defaultColorHex} · Idioma: ${cfg.watchaflixLang} · Proporção: ${cfg.defaultAspectMode}`,
           testedAt: new Date().toISOString(),

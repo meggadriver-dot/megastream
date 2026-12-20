@@ -1,4 +1,6 @@
 import React from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { translateInline } from '../../i18n';
 import { Lock } from 'lucide-react';
 import type { PlanId, SystemSettings } from '../../../shared/types';
 
@@ -15,6 +17,9 @@ export function AdminPoliciesPanel({
   saving,
   onSave,
 }: AdminPoliciesPanelProps) {
+  const { activeProfile, profile } = useAuth();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
+  const tx = (pt: string, en: string, es: string = pt) => translateInline(locale, pt, en, es);
   return (
     <form
       onSubmit={onSave}
@@ -23,19 +28,19 @@ export function AdminPoliciesPanel({
       <div>
         <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
           <Lock className="w-4 h-4 text-sky-400" />
-          Políticas de Acesso, Cadastro & Limite de Perfis
+          {tx('Políticas de Acesso, Cadastro & Limite de Perfis', 'Access, Registration & Profile Limit Policies', 'Políticas de acceso, registro y límite de perfiles')}
         </h2>
         <p className="text-xs text-slate-400 mt-1">
-          Regras aplicadas em tempo real ao fluxo de login, cadastro, reprodução e criação de perfis.
+          {tx('Regras aplicadas em tempo real ao fluxo de login, cadastro, reprodução e criação de perfis.', 'Rules applied in real time to login, registration, playback, and profile creation.', 'Reglas aplicadas en tiempo real al inicio de sesión, registro, reproducción y creación de perfiles.')}
         </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <label className="rounded-xl bg-black/30 border border-white/10 p-4 flex items-start justify-between gap-3 cursor-pointer">
           <div>
-            <p className="text-xs font-bold text-white">Permitir Novos Cadastros</p>
+            <p className="text-xs font-bold text-white">{tx('Permitir Novos Cadastros', 'Allow New Registrations', 'Permitir nuevos registros')}</p>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Habilita ou bloqueia a criação de novas contas na página de registro.
+              {tx('Habilita ou bloqueia a criação de novas contas na página de registro.', 'Allow or block new account creation on the registration page.', 'Permite o bloquea la creación de nuevas cuentas en la página de registro.')}
             </p>
           </div>
           <input
@@ -48,9 +53,9 @@ export function AdminPoliciesPanel({
 
         <label className="rounded-xl bg-black/30 border border-white/10 p-4 flex items-start justify-between gap-3 cursor-pointer">
           <div>
-            <p className="text-xs font-bold text-white">Exigir Login no Player</p>
+            <p className="text-xs font-bold text-white">{tx('Exigir Login no Player', 'Require Sign-in to Play', 'Exigir inicio de sesión para reproducir')}</p>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Quando ativo, exige usuário autenticado para reproduzir filmes ou séries.
+              {tx('Quando ativo, exige usuário autenticado para reproduzir filmes ou séries.', 'When enabled, requires an authenticated user to play movies or series.', 'Cuando está activado, requiere un usuario autenticado para reproducir películas o series.')}
             </p>
           </div>
           <input
@@ -65,9 +70,9 @@ export function AdminPoliciesPanel({
 
         <label className="rounded-xl bg-black/30 border border-white/10 p-4 flex items-start justify-between gap-3 cursor-pointer">
           <div>
-            <p className="text-xs font-bold text-white">Favoritos para Visitantes</p>
+            <p className="text-xs font-bold text-white">{tx('Favoritos para Visitantes', 'Guest Favorites', 'Favoritos para visitantes')}</p>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Permite salvar favoritos localmente antes de fazer login na conta.
+              {tx('Permite salvar favoritos localmente antes de fazer login na conta.', 'Allows visitors to save favorites locally before signing in.', 'Permite guardar favoritos localmente antes de iniciar sesión.')}
             </p>
           </div>
           <input
@@ -84,7 +89,7 @@ export function AdminPoliciesPanel({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label htmlFor="pol-max-profiles" className="block text-xs text-slate-300 mb-1">
-            Limite de Perfis por Conta (1 a 8)
+            {tx('Limite de Perfis por Conta (1 a 8)', 'Profiles per Account (1–8)', 'Perfiles por cuenta (1–8)')}
           </label>
           <input
             id="pol-max-profiles"
@@ -104,7 +109,7 @@ export function AdminPoliciesPanel({
 
         <div>
           <label htmlFor="pol-default-plan" className="block text-xs text-slate-300 mb-1">
-            Plano Inicial para Novas Contas
+            {tx('Plano Inicial para Novas Contas', 'Default Plan for New Accounts', 'Plan inicial para nuevas cuentas')}
           </label>
           <select
             id="pol-default-plan"
@@ -114,10 +119,10 @@ export function AdminPoliciesPanel({
             }
             className="w-full h-10 px-3.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white"
           >
-            <option value="free">Gratuito (Free)</option>
-            <option value="monthly">Mensal</option>
-            <option value="quarterly">Trimestral</option>
-            <option value="annual">Anual</option>
+            <option value="free">{tx('Gratuito (Free)', 'Free', 'Gratis')}</option>
+            <option value="monthly">{tx('Mensal', 'Monthly', 'Mensual')}</option>
+            <option value="quarterly">{tx('Trimestral', 'Quarterly', 'Trimestral')}</option>
+            <option value="annual">{tx('Anual', 'Annual', 'Anual')}</option>
           </select>
         </div>
       </div>
@@ -129,7 +134,7 @@ export function AdminPoliciesPanel({
           className="h-10 px-5 rounded-xl text-sm font-semibold text-white cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
           style={{ backgroundColor: 'var(--ms-accent)' }}
         >
-          {saving ? 'Salvando...' : 'Salvar Políticas de Acesso'}
+          {saving ? tx('Salvando...', 'Saving...', 'Guardando...') : tx('Salvar Políticas de Acesso', 'Save Access Policies', 'Guardar políticas de acceso')}
         </button>
       </div>
     </form>

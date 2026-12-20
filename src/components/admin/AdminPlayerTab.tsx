@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { translateInline } from '../../i18n';
 import {
   Activity,
   AlertTriangle,
@@ -118,6 +120,9 @@ export function AdminPlayerTab({
   onSave,
   onTestPlayer,
 }: AdminPlayerTabProps) {
+  const { activeProfile, profile } = useAuth();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
+  const tx = (pt: string, en: string, es: string = pt) => translateInline(locale, pt, en, es);
   const { siteConfig } = useSiteConfig();
 
   const customSources = sanitizeCustomVideoSources(playerConfig.customSources);
@@ -502,10 +507,10 @@ export function AdminPlayerTab({
           <div>
             <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
               <Sliders className="w-4 h-4 text-sky-400" />
-              Player Principal do MegaStream & Fontes de Vídeo
+              {tx('Player Principal do MegaStream & Fontes de Vídeo', 'MegaStream Main Player & Video Sources', 'Reproductor principal y fuentes de vídeo de MegaStream')}
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              Todas as fontes configuradas e novas URLs são reproduzidas diretamente no Player Principal MegaStream (sem anúncios e sem verificação Cloudflare), com troca automática para a próxima fonte disponível caso alguma falhe.
+              {tx('Todas as fontes configuradas e novas URLs são reproduzidas diretamente no Player Principal MegaStream, com troca automática para a próxima fonte disponível caso alguma falhe.', 'Configured sources and new URLs play in the MegaStream player, which automatically switches to the next available source if one fails.', 'Las fuentes configuradas y las nuevas URL se reproducen en el reproductor de MegaStream, que cambia automáticamente a la siguiente fuente disponible si una falla.')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -516,7 +521,7 @@ export function AdminPlayerTab({
               className="h-9 px-3.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
             >
               <Activity className="w-3.5 h-3.5 text-sky-400" />
-              {testingPlayer ? 'Testando...' : 'Testar Resolução'}
+              {testingPlayer ? tx('Testando...', 'Testing...', 'Probando...') : tx('Testar Resolução', 'Test Resolution', 'Probar resolución')}
             </button>
             <button
               type="submit"
@@ -525,7 +530,7 @@ export function AdminPlayerTab({
               style={{ backgroundColor: previewAccent }}
             >
               <Check className="w-3.5 h-3.5" />
-              {saving ? 'Salvando...' : 'Salvar Alterações'}
+              {saving ? tx('Salvando...', 'Saving...', 'Guardando...') : tx('Salvar Alterações', 'Save Changes', 'Guardar cambios')}
             </button>
           </div>
         </div>
@@ -551,18 +556,18 @@ export function AdminPlayerTab({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-display text-sm sm:text-base font-bold text-white flex items-center gap-2">
                   <Sparkles className="w-4 h-4 shrink-0" style={{ color: previewAccent }} />
-                  Player Principal MegaStream (Estilo Watcha Próprio)
+                  {tx('Player Principal MegaStream (Estilo Watcha Próprio)', 'MegaStream Main Player (Native Watcha-style)', 'Reproductor principal de MegaStream (estilo Watcha nativo)')}
                 </p>
                 <span
                   className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-md text-white"
                   style={{ backgroundColor: previewAccent }}
                 >
                   <Zap className="w-3 h-3" />
-                  Principal Global
+                  {tx('Principal Global', 'Global Default', 'Principal global')}
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Ativa o player próprio estilo Watcha em todos os filmes e séries: zero anúncios, zero marca d'água ou logo de terceiros, seleção de idioma/áudio, legendas configuráveis, espelhar na TV (Chromecast, AirPlay e QR Code), velocidade, proporção e próximo episódio automático.
+                {tx('Ativa o player próprio estilo Watcha em todos os filmes e séries, com seleção de áudio, legendas configuráveis, transmissão para TV, velocidade, proporção e próximo episódio automático.', 'Enables the native Watcha-style player for movies and series, with audio selection, configurable subtitles, TV casting, playback speed, aspect ratio, and automatic next episode.', 'Activa el reproductor nativo estilo Watcha para películas y series, con selección de audio, subtítulos configurables, transmisión a TV, velocidad, proporción y siguiente episodio automático.')}
               </p>
             </div>
           </div>
@@ -571,7 +576,7 @@ export function AdminPlayerTab({
         {/* Secondary / Fallback Engines */}
         <div className="space-y-2">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Fontes Alternativas ou Personalizadas
+            {tx('Fontes Alternativas ou Personalizadas', 'Alternative or Custom Sources', 'Fuentes alternativas o personalizadas')}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {(
@@ -579,22 +584,22 @@ export function AdminPlayerTab({
                 {
                   id: 'myembed',
                   title: 'MyEmbed / EmbedMovies → WatchaPlayer',
-                  desc: 'Prioriza sua base MyEmbed e extrai direto para o WatchaPlayer, com failover automático para as demais fontes limpas.',
+                  desc: tx('Prioriza sua base MyEmbed e extrai direto para o WatchaPlayer, com failover automático para as demais fontes limpas.', 'Prioritizes your MyEmbed source and resolves playback in WatchaPlayer, with automatic fallback to other available sources.', 'Prioriza tu fuente MyEmbed y resuelve la reproducción en WatchaPlayer, con respaldo automático a otras fuentes disponibles.'),
                 },
                 {
                   id: 'watchaflix',
                   title: 'WatchaFlix API → WatchaPlayer',
-                  desc: 'Prioriza o endpoint WatchaFlix configurado, extraindo direto para o WatchaPlayer com failover automático sem Cloudflare.',
+                  desc: tx('Prioriza o endpoint WatchaFlix configurado, extraindo direto para o WatchaPlayer com failover automático.', 'Prioritizes the configured WatchaFlix endpoint and resolves playback in WatchaPlayer with automatic fallback.', 'Prioriza el endpoint WatchaFlix configurado y resuelve la reproducción en WatchaPlayer con respaldo automático.'),
                 },
                 {
                   id: 'megaembed',
                   title: 'MegaEmbed → WatchaPlayer',
-                  desc: 'Prioriza domínios MegaEmbed configurados com extração direta e fallback automático no WatchaPlayer.',
+                  desc: tx('Prioriza domínios MegaEmbed configurados com extração direta e fallback automático no WatchaPlayer.', 'Prioritizes configured MegaEmbed domains with direct resolution and automatic WatchaPlayer fallback.', 'Prioriza los dominios MegaEmbed configurados con resolución directa y respaldo automático en WatchaPlayer.'),
                 },
                 {
                   id: 'custom_template',
                   title: 'Template Customizado / Nova API → WatchaPlayer',
-                  desc: 'Qualquer nova API, embed ou stream direto (.m3u8/.mp4) com {tmdbId}, {imdbId}, {season}, {episode} tocado no WatchaPlayer com failover automático.',
+                  desc: tx('Qualquer nova API, embed ou stream direto (.m3u8/.mp4) com {tmdbId}, {imdbId}, {season}, {episode} tocado no WatchaPlayer com failover automático.', 'Play any configured API, embed, or direct stream (.m3u8/.mp4) using {tmdbId}, {imdbId}, {season}, and {episode} in WatchaPlayer with automatic fallback.', 'Reproduce cualquier API, embed o stream directo (.m3u8/.mp4) configurado con {tmdbId}, {imdbId}, {season} y {episode} en WatchaPlayer con respaldo automático.') ,
                 },
               ] as Array<{ id: PlayerSourceMode; title: string; desc: string }>
             ).map((mode) => {
@@ -632,10 +637,10 @@ export function AdminPlayerTab({
             <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-bold text-white">
-                Proteção Anti-Anúncios, Anti-Popups & Fallback Limpo
+                {tx('Proteção Anti-Anúncios, Anti-Popups & Fallback Limpo', 'Ad, Popup & Clean Fallback Protection', 'Protección contra anuncios, ventanas emergentes y fallback limpio')}
               </p>
               <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                O player próprio já reproduz vídeo direto sem anúncios. Quando algum título raro precisar de iframe de reserva, esta blindagem bloqueia novas abas, pop-ups e redirecionamentos.
+                {tx('Quando uma fonte exigir iframe de reserva, esta configuração aplica as restrições de sandbox disponíveis ao navegador.', 'When a source requires an iframe fallback, this setting applies the sandbox restrictions supported by the browser.', 'Cuando una fuente requiere un iframe de respaldo, esta opción aplica las restricciones sandbox compatibles con el navegador.')}
               </p>
             </div>
           </div>
@@ -654,7 +659,7 @@ export function AdminPlayerTab({
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <Zap className="w-4 h-4 text-emerald-400" />
-                  Configuração de Fallback Automático (Filmes e Séries)
+                  Configuração de {tx('Fallback Automático', 'Automatic Fallback', 'Respaldo automático')} (Filmes e Séries)
                 </h3>
                 <p className="text-xs text-slate-300 mt-1 leading-relaxed">
                   Caso um título específico ainda não tenha fluxo HLS direto, o servidor usa o endpoint reserva abaixo de forma transparente.
@@ -909,7 +914,7 @@ export function AdminPlayerTab({
 
         {/* Admin-only resolved preview */}
         <div className="rounded-xl bg-black/30 border border-white/10 p-4 text-xs text-slate-300 space-y-1.5">
-          <p className="font-semibold text-white">Prévia de funcionamento (visível apenas no Admin):</p>
+          <p className="font-semibold text-white">{tx('Prévia de funcionamento (visível apenas no Admin):', 'Playback preview (admin only):', 'Vista previa de reproducción (solo administrador):')}</p>
           <p className="font-mono-tabular text-sky-300 break-all">Filmes: {moviePreview}</p>
           <p className="font-mono-tabular text-sky-300 break-all">Séries: {tvPreview}</p>
         </div>
@@ -921,10 +926,10 @@ export function AdminPlayerTab({
           <div>
             <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
               <Globe className="w-4 h-4 text-sky-400" />
-              Fontes, Embeds e APIs de Vídeo (Consumo Automático no Player)
+              {tx('Fontes, Embeds e APIs de Vídeo (Consumo Automático no Player)', 'Video Sources, Embeds & APIs (Automatic Player Integration)', 'Fuentes, embeds y APIs de vídeo (integración automática en el reproductor)')}
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              Adicione quantas APIs JSON, embeds ou streams diretos quiser e selecione o idioma de cada fonte. Todas as fontes válidas são reproduzidas no player padrão do MegaStream sem anúncios, exibindo no player apenas os idiomas disponíveis. Fontes protegidas por Cloudflare (ex: HTTP 403 / Verificação humana) são ignoradas automaticamente para evitar bloqueios ou anúncios.
+              {tx('Cadastre fontes autorizadas, informe o idioma somente quando confirmado pelo provedor e teste a reprodução antes de ativá-las. Fontes indisponíveis são ignoradas no processo de seleção.', 'Add authorized sources, set a language only when confirmed by the provider, and test playback before enabling them. Unavailable sources are skipped during source selection.', 'Registra fuentes autorizadas, indica el idioma solo cuando el proveedor lo confirma y prueba la reproducción antes de activarlas. Las fuentes no disponibles se omiten durante la selección.')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -939,7 +944,7 @@ export function AdminPlayerTab({
               ) : (
                 <Search className="w-3.5 h-3.5 text-sky-300" />
               )}
-              {discoveringSources ? 'Buscando Fontes...' : 'Buscar Novas Fontes'}
+              {discoveringSources ? tx('Buscando Fontes...', 'Finding Sources...', 'Buscando fuentes...') : tx('Buscar Novas Fontes', 'Find New Sources', 'Buscar nuevas fuentes')}
             </button>
             <button
               type="button"
@@ -947,7 +952,7 @@ export function AdminPlayerTab({
               className="h-8 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-xs font-semibold text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
-              Importar Recomendadas
+              {tx('Importar Recomendadas', 'Import Recommended', 'Importar recomendadas')}
             </button>
             <button
               type="button"
@@ -956,7 +961,7 @@ export function AdminPlayerTab({
               className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Activity className="w-3.5 h-3.5 text-sky-400" />
-              {testingSources ? 'Testando Fontes...' : 'Testar Fontes'}
+              {testingSources ? tx('Testando Fontes...', 'Testing Sources...', 'Probando fuentes...') : tx('Testar Fontes', 'Test Sources', 'Probar fuentes')}
             </button>
             <span className="text-xs font-mono-tabular text-slate-300 px-3 py-1 rounded-lg bg-white/5 border border-white/10 shrink-0">
               {customSources.filter((s) => s.active).length} ativas / {customSources.length} cadastradas
@@ -970,10 +975,10 @@ export function AdminPlayerTab({
             <div>
               <p className="text-xs font-bold text-white flex items-center gap-1.5">
                 <Wifi className="w-3.5 h-3.5 text-sky-400" />
-                Descoberta Automática de APIs, Embeds & Listas .M3U
+                {tx('Descoberta Automática de APIs, Embeds & Listas .M3U', 'Automatic Discovery of APIs, Embeds & .M3U Playlists', 'Descubrimiento automático de APIs, embeds y listas .M3U')}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Escaneia novas fontes limpas, importa playlists .M3U e pausa automaticamente provedores com Cloudflare ou offline.
+                {tx('Analisa as fontes cadastradas e importa playlists fornecidas por você. Não contorna autenticação, DRM ou proteções de acesso dos provedores.', 'Checks configured sources and imports playlists you provide. It does not bypass provider authentication, DRM, or access protections.', 'Comprueba las fuentes configuradas e importa las listas que proporciones. No elude la autenticación, DRM ni las protecciones de acceso de los proveedores.')}
               </p>
             </div>
             <button
@@ -988,14 +993,14 @@ export function AdminPlayerTab({
               ) : (
                 <Search className="w-3.5 h-3.5" />
               )}
-              {discoveringSources ? 'Escaneando & Verificando...' : 'Buscar & Atualizar Tudo Agora'}
+              {discoveringSources ? tx('Escaneando & Verificando...', 'Scanning & Checking...', 'Escaneando y verificando...') : tx('Buscar & Atualizar Tudo Agora', 'Scan & Update Everything', 'Buscar y actualizar todo ahora')}
             </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label htmlFor="adm-discover-m3u" className="block text-[11px] text-slate-300 mb-1">
-                URL de Lista .M3U / .M3U8 (opcional)
+                {tx('URL de Lista .M3U / .M3U8 (opcional)', 'Playlist URL .M3U / .M3U8 (optional)', 'URL de lista .M3U / .M3U8 (opcional)')}
               </label>
               <input
                 id="adm-discover-m3u"
@@ -1009,7 +1014,7 @@ export function AdminPlayerTab({
 
             <div>
               <label htmlFor="adm-discover-urls" className="block text-[11px] text-slate-300 mb-1">
-                Novas URLs de APIs / Embeds (opcional, 1 por linha)
+                {tx('Novas URLs de APIs / Embeds (opcional, 1 por linha)', 'New API / Embed URLs (optional, one per line)', 'Nuevas URL de API / Embed (opcional, una por línea)')}
               </label>
               <textarea
                 id="adm-discover-urls"
@@ -1110,7 +1115,7 @@ export function AdminPlayerTab({
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
                 <Plus className="w-4 h-4 text-sky-400" />
-                {editingSourceId ? 'Editar Fonte / API' : 'Adicionar Nova Fonte / API'}
+                {editingSourceId ? tx('Editar Fonte / API', 'Edit Source / API', 'Editar fuente / API') : tx('Adicionar Nova Fonte / API', 'Add New Source / API', 'Añadir nueva fuente / API')}
               </h3>
               {editingSourceId && (
                 <button
@@ -1118,7 +1123,7 @@ export function AdminPlayerTab({
                   onClick={resetSourceForm}
                   className="text-xs text-sky-400 hover:underline cursor-pointer"
                 >
-                  Cancelar edição
+                  {tx('Cancelar edição', 'Cancel editing', 'Cancelar edición')}
                 </button>
               )}
             </div>
@@ -1199,7 +1204,7 @@ export function AdminPlayerTab({
 
             <div>
               <label htmlFor="csrc-name" className="block text-xs text-slate-300 mb-1">
-                Nome da Fonte ou API
+                {tx('Nome da Fonte ou API', 'Source or API Name', 'Nombre de la fuente o API')}
               </label>
               <input
                 id="csrc-name"
@@ -1701,7 +1706,7 @@ export function AdminPlayerTab({
               <label className="rounded-xl bg-black/30 border border-white/10 p-3 flex items-center justify-between gap-3 cursor-pointer">
                 <span className="text-xs font-semibold text-white flex items-center gap-2">
                   <Cast className="w-4 h-4 text-sky-400 shrink-0" />
-                  Reproduzir Diretamente na TV
+                  {tx('Reproduzir Diretamente na TV', 'Cast Directly to TV', 'Reproducir directamente en TV')}
                 </span>
                 <input
                   type="checkbox"
@@ -1727,7 +1732,7 @@ export function AdminPlayerTab({
               <label className="rounded-xl bg-black/30 border border-white/10 p-3 flex items-center justify-between gap-3 cursor-pointer">
                 <span className="text-xs font-semibold text-white flex items-center gap-2">
                   <RectangleHorizontal className="w-4 h-4 text-sky-400 shrink-0" />
-                  Modo Teatro
+                  {tx('Modo Teatro', 'Theater Mode', 'Modo cine')}
                 </span>
                 <input
                   type="checkbox"
@@ -1742,7 +1747,7 @@ export function AdminPlayerTab({
               <label className="rounded-xl bg-black/30 border border-white/10 p-3 flex items-center justify-between gap-3 cursor-pointer">
                 <span className="text-xs font-semibold text-white flex items-center gap-2">
                   <Tv className="w-4 h-4 text-sky-400 shrink-0" />
-                  Fallback Automático
+                  {tx('Fallback Automático', 'Automatic Fallback', 'Respaldo automático')}
                 </span>
                 <input
                   type="checkbox"
@@ -1758,7 +1763,7 @@ export function AdminPlayerTab({
           <div className="lg:col-span-5 space-y-2.5">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold text-slate-300">
-                Prévia ao Vivo do Player Principal:
+                {tx('Prévia ao Vivo do Player Principal:', 'Main Player Live Preview:', 'Vista previa en vivo del reproductor principal:')}
               </p>
               <span className="text-[11px] font-mono-tabular text-slate-400">
                 {playerConfig.defaultAspectMode === 'cinema' ? '21:9' : '16:9'} · #

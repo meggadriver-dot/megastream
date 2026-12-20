@@ -1,4 +1,6 @@
 import React from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { translateInline } from '../../i18n';
 import {
   Activity,
   AlertTriangle,
@@ -101,6 +103,9 @@ export function AdminApiSourcesTab({
   onTestStreamBetter,
   onResetDefaults,
 }: AdminApiSourcesTabProps) {
+  const { activeProfile, profile } = useAuth();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
+  const tx = (pt: string, en: string, es: string = pt) => translateInline(locale, pt, en, es);
   return (
     <form onSubmit={onSave} className="space-y-6">
       {/* Catalog Source Mode */}
@@ -109,10 +114,10 @@ export function AdminApiSourcesTab({
           <div>
             <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
               <Database className="w-4 h-4 text-sky-400" />
-              Modo de Origem do Catálogo
+              {tx('Modo de Origem do Catálogo', 'Catalog Source Mode', 'Modo de origen del catálogo')}
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              Troque em tempo real de onde a plataforma obtém filmes, séries, tendências e buscas.
+              {tx('Troque em tempo real de onde a plataforma obtém filmes, séries, tendências e buscas.', 'Change in real time where the platform gets movies, series, trends, and search results.', 'Cambia en tiempo real de dónde obtiene la plataforma películas, series, tendencias y búsquedas.')}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -123,7 +128,7 @@ export function AdminApiSourcesTab({
               className="h-9 px-3.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
             >
               <Activity className="w-3.5 h-3.5 text-sky-400" />
-              {testingTarget === 'tmdb' ? 'Testando TMDB...' : 'Testar Conexão TMDB'}
+              {testingTarget === 'tmdb' ? tx('Testando TMDB...', 'Testing TMDB...', 'Probando TMDB...') : tx('Testar Conexão TMDB', 'Test TMDB Connection', 'Probar conexión TMDB')}
             </button>
             <button
               type="button"
@@ -132,7 +137,7 @@ export function AdminApiSourcesTab({
               className="h-9 px-3.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-semibold text-slate-300 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Restaurar Padrões
+              {tx('Restaurar Padrões', 'Restore Defaults', 'Restaurar valores predeterminados')}
             </button>
           </div>
         </div>
@@ -158,8 +163,8 @@ export function AdminApiSourcesTab({
                   className="mt-1 accent-sky-400 shrink-0"
                 />
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-white">{opt.title}</p>
-                  <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">{opt.desc}</p>
+                  <p className="text-sm font-bold text-white">{tx(opt.id === 'auto' ? 'Automático (Recomendado)' : opt.id === 'tmdb' ? 'TMDB API Ao Vivo' : opt.id === 'demo' ? 'Catálogo Local + Custom' : 'Somente Mídias do Admin', opt.id === 'auto' ? 'Automatic (Recommended)' : opt.id === 'tmdb' ? 'Live TMDB API' : opt.id === 'demo' ? 'Local + Custom Catalog' : 'Admin Media Only', opt.id === 'auto' ? 'Automático (Recomendado)' : opt.id === 'tmdb' ? 'API TMDB en vivo' : opt.id === 'demo' ? 'Catálogo local + personalizado' : 'Solo medios del administrador')}</p>
+                  <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">{tx(opt.id === 'auto' ? 'Usa TMDB Ao Vivo quando houver token ativo; caso contrário usa catálogo Demo + Mídias Customizadas.' : opt.id === 'tmdb' ? 'Prioriza dados oficiais em tempo real da API do TMDB (com fallback seguro se o servidor externo falhar).' : opt.id === 'demo' ? 'Não faz requisições externas ao TMDB. Ideal para testes offline ou operação controlada.' : 'Exibe exclusivamente os filmes e séries cadastrados manualmente na aba Catálogo & Mídias.', opt.id === 'auto' ? 'Uses live TMDB when an active token is available; otherwise uses the demo catalog and custom media.' : opt.id === 'tmdb' ? 'Prioritizes official real-time TMDB API data, with a safe fallback if the external server fails.' : opt.id === 'demo' ? 'Makes no external TMDB requests. Ideal for offline tests or controlled operation.' : 'Shows only movies and series manually added in Catalog & Media.', opt.id === 'auto' ? 'Usa TMDB en vivo cuando hay un token activo; de lo contrario usa el catálogo de demostración y medios personalizados.' : opt.id === 'tmdb' ? 'Prioriza datos oficiales en tiempo real de TMDB, con respaldo seguro si falla el servidor externo.' : opt.id === 'demo' ? 'No realiza solicitudes externas a TMDB. Ideal para pruebas sin conexión u operación controlada.' : 'Muestra exclusivamente películas y series añadidas manualmente en Catálogo y medios.')}</p>
                 </div>
               </label>
             );
@@ -194,7 +199,7 @@ export function AdminApiSourcesTab({
         <section className="rounded-2xl bg-[#0c1224] border border-white/10 p-6 space-y-4">
           <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
             <Globe className="w-4 h-4 text-sky-400" />
-            Endpoints & Parâmetros do TMDB
+            {tx('Endpoints & Parâmetros do TMDB', 'TMDB Endpoints & Parameters', 'Endpoints y parámetros de TMDB')}
           </h2>
 
           <div>
@@ -290,7 +295,7 @@ export function AdminApiSourcesTab({
             <div>
               <p className="text-xs font-semibold text-white">Incluir resultados adultos (+18)</p>
               <p className="text-[11px] text-slate-400">
-                Quando desativado (recomendado), filtra conteúdo adulto nas buscas do TMDB.
+                {tx('Quando desativado (recomendado), filtra conteúdo adulto nas buscas do TMDB.', 'When disabled (recommended), adult content is filtered from TMDB searches.', 'Cuando está desactivado (recomendado), se filtra el contenido adulto en las búsquedas de TMDB.')}
               </p>
             </div>
             <input
@@ -468,7 +473,7 @@ export function AdminApiSourcesTab({
             <div className="sm:col-span-2">
               <label htmlFor="api-ai-mode" className="flex items-center gap-1.5 text-xs text-slate-300 mb-1">
                 <Bot className="w-3.5 h-3.5 text-sky-400" />
-                Motor da IA Inteligente
+                {tx('Motor da IA Inteligente', 'Smart AI Engine', 'Motor de IA inteligente')}
               </label>
               <select
                 id="api-ai-mode"
@@ -478,7 +483,7 @@ export function AdminApiSourcesTab({
               >
                 {AI_MODE_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
-                    {opt.label}
+                    {tx(opt.id === 'auto' ? 'Automático (Gemini IA + Fallback Inteligente)' : opt.id === 'gemini' ? 'Priorizar Gemini API' : opt.id === 'catalog_smart' ? 'Curadoria Local por Relevância (Sem API externa)' : 'Desativada na Plataforma', opt.id === 'auto' ? 'Automatic (Gemini AI + Smart Fallback)' : opt.id === 'gemini' ? 'Prioritize Gemini API' : opt.id === 'catalog_smart' ? 'Local Relevance Curation (No External API)' : 'Disabled on Platform', opt.id === 'auto' ? 'Automático (Gemini IA + respaldo inteligente)' : opt.id === 'gemini' ? 'Priorizar API de Gemini' : opt.id === 'catalog_smart' ? 'Curación local por relevancia (sin API externa)' : 'Desactivada en la plataforma')}
                   </option>
                 ))}
               </select>
@@ -487,7 +492,7 @@ export function AdminApiSourcesTab({
             <div>
               <label htmlFor="api-ai-limit" className="flex items-center gap-1.5 text-xs text-slate-300 mb-1">
                 <Sparkles className="w-3.5 h-3.5 text-sky-400" />
-                Máx. Recomendações
+                {tx('Máx. Recomendações', 'Max Recommendations', 'Máx. recomendaciones')}
               </label>
               <input
                 id="api-ai-limit"
@@ -516,10 +521,10 @@ export function AdminApiSourcesTab({
           <div className="space-y-1 max-w-2xl">
             <h2 className="font-display text-sm sm:text-base font-bold text-white flex items-center gap-2">
               <Play className="w-4 h-4 text-sky-400" />
-              APIs, Embeds & Fontes de Vídeo do WatchaPlayer
+              {tx('APIs, Embeds & Fontes de Vídeo do WatchaPlayer', 'WatchaPlayer APIs, Embeds & Video Sources', 'APIs, embeds y fuentes de vídeo de WatchaPlayer')}
             </h2>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Adicione novas APIs JSON, embeds ou links diretos (.m3u8/.mp4) para filmes e séries. O player próprio consome todas as fontes ativas automaticamente em ordem de prioridade ({customVideoSourcesCount} fonte{customVideoSourcesCount === 1 ? '' : 's'} customizada{customVideoSourcesCount === 1 ? '' : 's'} ativa{customVideoSourcesCount === 1 ? '' : 's'}).
+              {tx('Adicione fontes autorizadas de API JSON, embeds ou streams diretos (.m3u8/.mp4) para filmes e séries. As fontes ativas são avaliadas por prioridade.', 'Add authorized JSON APIs, embeds, or direct streams (.m3u8/.mp4) for movies and series. Active sources are evaluated by priority.', 'Añade APIs JSON autorizadas, embeds o streams directos (.m3u8/.mp4) para películas y series. Las fuentes activas se evalúan por prioridad.')} ({customVideoSourcesCount} {tx('fontes personalizadas ativas', 'active custom sources', 'fuentes personalizadas activas')})
             </p>
           </div>
           <button
@@ -528,7 +533,7 @@ export function AdminApiSourcesTab({
             className="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Globe className="w-4 h-4 text-sky-400" />
-            Gerenciar Fontes & APIs de Vídeo
+            {tx('Gerenciar Fontes & APIs de Vídeo', 'Manage Video Sources & APIs', 'Administrar fuentes y APIs de vídeo')}
           </button>
         </section>
       )}
@@ -540,7 +545,7 @@ export function AdminApiSourcesTab({
           className="h-11 px-6 rounded-xl text-sm font-semibold text-white cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
           style={{ backgroundColor: 'var(--ms-accent)' }}
         >
-          {saving ? 'Salvando Fontes de API...' : 'Salvar Fontes de API'}
+          {saving ? tx('Salvando Fontes de API...', 'Saving API Sources...', 'Guardando fuentes API...') : tx('Salvar Fontes de API', 'Save API Sources', 'Guardar fuentes API')}
         </button>
       </div>
     </form>

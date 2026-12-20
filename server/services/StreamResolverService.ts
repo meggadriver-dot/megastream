@@ -684,7 +684,7 @@ class StreamResolverServiceImpl {
       return {
         streamUrl: probe.finalUrl || rawStreamUrl,
         streamKind: probe.kind,
-        audioLabel: audioMatch?.[1]?.trim() || 'Dublado',
+        audioLabel: audioMatch?.[1]?.trim() || 'Idioma não informado',
         posterUrl: posterMatch?.[1]?.trim() || fallbackPoster,
         referer: probe.sendReferer ? finalUrl : '',
         origin: probe.sendReferer ? finalOrigin : '',
@@ -750,11 +750,10 @@ class StreamResolverServiceImpl {
         return null;
       }
 
-      const isPt = (langHint || '').toLowerCase().startsWith('pt');
       return {
         streamUrl: probe.finalUrl || rawUrl,
         streamKind: probe.kind,
-        audioLabel: isPt ? 'Dublado' : 'Legendado',
+        audioLabel: 'Idioma não informado',
         posterUrl: payload.videoImage || null,
         referer: probe.sendReferer ? `${parsed.origin}/` : '',
         origin: probe.sendReferer ? parsed.origin : '',
@@ -842,9 +841,9 @@ class StreamResolverServiceImpl {
           });
           if (!probe.ok) return null;
 
-          const srvLangRaw = (srv.lang || params.langHint || '').trim().toLowerCase();
-          let langCode = 'en-us';
-          let languageLabel = 'Inglês / Original';
+          const srvLangRaw = (srv.lang || '').trim().toLowerCase();
+          let langCode = 'auto';
+          let languageLabel = 'Idioma não informado';
           if (/^(?:pt|portugu)/i.test(srvLangRaw)) {
             langCode = 'pt-br';
             languageLabel = 'Dublado (PT-BR)';
@@ -960,11 +959,9 @@ class StreamResolverServiceImpl {
       const [vidsrcUrl, videmBuzzUrl, videmCcUrl] = buildBuzzMirrorUrls(params.tmdbId);
       const [vidsrcRes, videmRes] = await Promise.all([
         this.extractVidSrcBuzzFromEmbedUrl(vidsrcUrl, {
-          langHint: 'en',
           signal: controller.signal,
         }),
         this.extractVidSrcBuzzFromEmbedUrl(videmBuzzUrl, {
-          langHint: 'en',
           signal: controller.signal,
         }),
       ]);
@@ -973,7 +970,6 @@ class StreamResolverServiceImpl {
       if (combined.length > 0 || controller.signal.aborted) return combined;
 
       const ccRes = await this.extractVidSrcBuzzFromEmbedUrl(videmCcUrl, {
-        langHint: 'en',
         signal: controller.signal,
       });
       if (ccRes.length > 0 || controller.signal.aborted) return ccRes;
@@ -983,7 +979,6 @@ class StreamResolverServiceImpl {
         const imdbResults = await Promise.all(
           imdbMirrors.slice(0, 2).map((u) =>
             this.extractVidSrcBuzzFromEmbedUrl(u, {
-              langHint: 'en',
               signal: controller.signal,
             })
           )
@@ -1204,9 +1199,9 @@ class StreamResolverServiceImpl {
           return {
             streamUrl: probe.finalUrl || picked.url,
             streamKind: probe.kind,
-            audioLabel: 'Inglês / Original',
-            langCode: 'en-us',
-            languageLabel: 'Inglês / Original',
+            audioLabel: 'Idioma não informado',
+            langCode: 'auto',
+            languageLabel: 'Idioma não informado',
             posterUrl: null,
             referer: probe.sendReferer && picked.sendUserAgent ? 'https://vidlink.pro/' : '',
             origin: probe.sendReferer && picked.sendUserAgent ? 'https://vidlink.pro' : '',
@@ -1359,9 +1354,9 @@ class StreamResolverServiceImpl {
         candidate: {
           streamUrl: probe.finalUrl || playlistUrl,
           streamKind: probe.kind,
-          audioLabel: 'Inglês / Original',
-          langCode: 'en-us',
-          languageLabel: 'Inglês / Original',
+          audioLabel: 'Idioma não informado',
+          langCode: 'auto',
+          languageLabel: 'Idioma não informado',
           posterUrl: null,
           referer: probe.sendReferer ? 'https://cinejoy.pk/' : '',
           origin: probe.sendReferer ? 'https://cinejoy.pk' : '',
@@ -1905,9 +1900,9 @@ class StreamResolverServiceImpl {
             return {
               streamUrl: probe.finalUrl || url,
               streamKind: probe.kind,
-              audioLabel: 'Inglês / Original',
-              langCode: 'en-us',
-              languageLabel: 'Inglês / Original',
+              audioLabel: 'Idioma não informado',
+              langCode: 'auto',
+              languageLabel: 'Idioma não informado',
               posterUrl: null,
               referer: probe.sendReferer ? 'https://hexa.su/' : '',
               origin: probe.sendReferer ? 'https://hexa.su' : '',
@@ -2083,9 +2078,9 @@ class StreamResolverServiceImpl {
               return {
                 streamUrl: probe.finalUrl || streamUrl,
                 streamKind: probe.kind,
-                audioLabel: 'Inglês / Original',
-                langCode: 'en-us',
-                languageLabel: 'Inglês / Original',
+                audioLabel: 'Idioma não informado',
+                langCode: 'auto',
+                languageLabel: 'Idioma não informado',
                 posterUrl: null,
                 referer: probe.sendReferer ? 'https://vidup.to/' : '',
                 origin: probe.sendReferer ? 'https://vidup.to' : '',
@@ -2234,12 +2229,11 @@ class StreamResolverServiceImpl {
           });
           if (!probe.ok) return null;
 
-          const rawLang = (decJson?.result?.language || srv || 'english').trim();
+          const rawLang = (decJson?.result?.language || srv || '').trim();
           const meta = getCustomSourceLangMeta(rawLang);
-          const resolvedLangCode =
-            meta.langCode === 'auto' ? 'en-us' : meta.langCode;
+          const resolvedLangCode = meta.langCode;
           const resolvedLangLabel =
-            meta.langCode === 'auto' ? 'Inglês / Original' : meta.label;
+            meta.langCode === 'auto' ? 'Idioma não informado' : meta.label;
 
           return {
             streamUrl: probe.finalUrl || streamUrl,
@@ -2800,9 +2794,9 @@ class StreamResolverServiceImpl {
               });
               if (!probe.ok) return null;
 
-              const finalLangCode = lang.langCode === 'auto' ? 'en-us' : lang.langCode;
+              const finalLangCode = lang.langCode;
               const finalLangLabel =
-                lang.langCode === 'auto' ? 'Inglês / Original' : lang.languageLabel;
+                lang.langCode === 'auto' ? 'Idioma não informado' : lang.languageLabel;
 
               return {
                 streamUrl: probe.finalUrl || fileUrl,
@@ -2965,7 +2959,7 @@ class StreamResolverServiceImpl {
                 ? 'Dublado (PT-BR)'
                 : vid.langCode === 'es-es'
                   ? 'Espanhol'
-                  : 'Inglês / Original';
+                  : 'Idioma não informado';
 
             return {
               streamUrl: probe.finalUrl || hlsUrl,
@@ -3255,9 +3249,9 @@ class StreamResolverServiceImpl {
           candidates.push({
             streamUrl: probe.finalUrl || streamUrl,
             streamKind: probe.kind,
-            audioLabel: 'Inglês / Original',
-            langCode: 'en-us',
-            languageLabel: 'Inglês / Original',
+            audioLabel: 'Idioma não informado',
+            langCode: 'auto',
+            languageLabel: 'Idioma não informado',
             posterUrl: null,
             referer: probe.sendReferer ? `${frameOrigin}/` : '',
             origin: probe.sendReferer ? frameOrigin : '',
@@ -3591,7 +3585,7 @@ class StreamResolverServiceImpl {
       const effectiveLang =
         opts.hasExplicitLang && opts.langHint && opts.langHint !== 'auto'
           ? opts.langHint
-          : detectedLangCode || opts.langHint || 'auto';
+          : detectedLangCode || 'auto';
       return formatSourceLanguageOptionLabel(opts.sourceName, effectiveLang);
     };
 
@@ -4934,8 +4928,8 @@ class StreamResolverServiceImpl {
         sendUserAgent: extracted.sendUserAgent,
         streamKind: extracted.streamKind === 'video' ? 'video' : 'hls',
       });
-      const langCode = extracted.langCode || 'en-us';
-      const languageLabel = extracted.languageLabel || 'Inglês / Original';
+      const langCode = extracted.langCode || 'auto';
+      const languageLabel = extracted.languageLabel || 'Idioma não informado';
       const optId = `audio_cinejoy_${idx}_${langCode}`;
       const playbackKind = extracted.streamKind === 'video' ? 'video' : 'hls';
 
@@ -4965,8 +4959,8 @@ class StreamResolverServiceImpl {
         sendUserAgent: extracted.sendUserAgent,
         streamKind: extracted.streamKind === 'video' ? 'video' : 'hls',
       });
-      const langCode = extracted.langCode || 'en-us';
-      const languageLabel = extracted.languageLabel || 'Inglês / Original';
+      const langCode = extracted.langCode || 'auto';
+      const languageLabel = extracted.languageLabel || 'Idioma não informado';
       const optId = `audio_vidlink_${idx}_${langCode}`;
       const playbackKind = extracted.streamKind === 'video' ? 'video' : 'hls';
 
@@ -5075,11 +5069,10 @@ class StreamResolverServiceImpl {
             }),
             playbackKind
           );
-      const langCode = extracted.langCode || 'en-us';
+      const langCode = extracted.langCode || 'auto';
       const languageLabel =
         extracted.languageLabel ||
-        getCustomSourceLangMeta(langCode).label ||
-        'Inglês / Original';
+        (langCode === 'auto' ? 'Idioma não informado' : getCustomSourceLangMeta(langCode).label);
       const optId = `audio_${extracted.sourceKind}_${idx}_${langCode}`;
 
       upstreamById.set(optId, extracted.streamUrl);
@@ -5129,9 +5122,10 @@ class StreamResolverServiceImpl {
     c: ExtractedStreamCandidate,
     preferredLang: string
   ): PlayerAudioOption {
-    const meta = getCustomSourceLangMeta(c.langCode || preferredLang);
-    const lang = c.langCode || meta.langCode;
-    const cleanLanguageLabel = c.languageLabel || meta.label;
+    const lang = c.langCode || 'auto';
+    const meta = getCustomSourceLangMeta(lang);
+    const cleanLanguageLabel =
+      c.languageLabel || (lang === 'auto' ? 'Idioma não informado' : meta.label);
     const baseOption: Omit<PlayerAudioOption, 'streamUrl'> = {
       id,
       label: cleanLanguageLabel,
@@ -5205,6 +5199,8 @@ class StreamResolverServiceImpl {
           fallbackDomain: cfg.fallbackDomain,
           myembedBaseUrl: cfg.myembedBaseUrl,
           watchaflixBaseUrl: cfg.watchaflixBaseUrl,
+          watchaflixLang: cfg.watchaflixLang,
+          preferredLang,
           customEmbedMovieTemplate: cfg.customEmbedMovieTemplate,
           customEmbedTvTemplate: cfg.customEmbedTvTemplate,
           customSources: activeCustomSources,
@@ -5499,7 +5495,8 @@ class StreamResolverServiceImpl {
 
         const extractedRes = await this.extractFromConfiguredUrl(stage.url, {
           langHint: preferredLang,
-          hasExplicitLang: true,
+          // Viewer preference controls ordering, not the language metadata reported by a provider.
+          hasExplicitLang: false,
           sourceName: stage.label,
           isCustomSource: stage.isCustomConfigured,
           allowIframeFallback: stage.sourceId === 'custom_template',
@@ -5616,7 +5613,7 @@ class StreamResolverServiceImpl {
           return rankKind(a.streamKind) - rankKind(b.streamKind);
         });
 
-        // Consolidate cleanly by available language: hide server names, drop iframe if direct HLS/MP4 exists, keep ALL languages + backupStreams
+        // Consolidate by reported language; retain iframe providers as last-resort fallbacks.
         const consolidated = consolidateAudioOptionsByLanguage(orderedForCodec);
 
         const result = {

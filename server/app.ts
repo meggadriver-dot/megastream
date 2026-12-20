@@ -130,18 +130,22 @@ export function createApiApp(): Express {
   });
 
   // --- Home & Catalog ---
-  app.get('/api/catalog/home', async (_req, res, next) => {
+  app.get('/api/catalog/home', async (req, res, next) => {
     try {
-      const data = await CatalogService.getHomeSections();
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const data = await CatalogService.getHomeSections(locale);
       res.json(data);
     } catch (err) {
       next(err);
     }
   });
 
-  app.get('/api/genres', async (_req, res, next) => {
+  app.get('/api/genres', async (req, res, next) => {
     try {
-      const genres = await TMDBService.getAllGenres();
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const genres = await TMDBService.getAllGenres(locale);
       res.json({ ...genres, providers: TMDB_BR_WATCH_PROVIDERS });
     } catch (err) {
       next(err);
@@ -159,6 +163,8 @@ export function createApiApp(): Express {
       const minRating = req.query.minRating ? Number(req.query.minRating) : null;
       const watchProvider = req.query.provider ? Number(req.query.provider) : null;
       const language = typeof req.query.language === 'string' ? req.query.language : 'all';
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
       const country = typeof req.query.country === 'string' ? req.query.country : 'all';
       const rawSort = typeof req.query.sortBy === 'string' ? req.query.sortBy : 'popularity';
       const validSorts: readonly CatalogSortBy[] = [
@@ -184,6 +190,7 @@ export function createApiApp(): Express {
         minRating: Number.isFinite(minRating) ? minRating : null,
         watchProvider: Number.isFinite(watchProvider) ? watchProvider : null,
         language,
+        locale,
         country,
         sortBy,
         query,
@@ -212,7 +219,9 @@ export function createApiApp(): Express {
           demoMode: !TMDBService.isConfigured(),
         });
       }
-      const data = await TMDBService.search(q, type, page, Number.isFinite(year) ? year : null);
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const data = await TMDBService.search(q, type, page, Number.isFinite(year) ? year : null, locale);
       res.json(data);
     } catch (err) {
       next(err);
@@ -249,7 +258,9 @@ export function createApiApp(): Express {
     try {
       const id = normalizeTmdbId(req.params.id);
       if (!id) return res.status(400).json({ error: 'ID TMDB de filme inválido.' });
-      const detail = await TMDBService.getDetail(id, 'movie');
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const detail = await TMDBService.getDetail(id, 'movie', locale);
       if (!detail) return res.status(404).json({ error: 'Filme não encontrado.' });
       res.json(detail);
     } catch (err) {
@@ -261,7 +272,9 @@ export function createApiApp(): Express {
     try {
       const id = normalizeTmdbId(req.params.id);
       if (!id) return res.status(400).json({ error: 'ID TMDB inválido.' });
-      const detail = await TMDBService.getDetail(id, 'movie');
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const detail = await TMDBService.getDetail(id, 'movie', locale);
       res.json({ items: detail?.recommendations ?? [] });
     } catch (err) {
       next(err);
@@ -297,7 +310,9 @@ export function createApiApp(): Express {
     try {
       const id = normalizeTmdbId(req.params.id);
       if (!id) return res.status(400).json({ error: 'ID TMDB de série inválido.' });
-      const detail = await TMDBService.getDetail(id, 'tv');
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const detail = await TMDBService.getDetail(id, 'tv', locale);
       if (!detail) return res.status(404).json({ error: 'Série não encontrada.' });
       res.json(detail);
     } catch (err) {
@@ -310,7 +325,9 @@ export function createApiApp(): Express {
       const id = normalizeTmdbId(req.params.id);
       if (!id) return res.status(400).json({ error: 'ID TMDB de série inválido.' });
       const seasonNumber = req.query.season ? Number(req.query.season) : 1;
-      const detail = await TMDBService.getSeasonEpisodes(id, Math.max(0, seasonNumber));
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const detail = await TMDBService.getSeasonEpisodes(id, Math.max(0, seasonNumber), locale);
       res.json(detail);
     } catch (err) {
       next(err);
@@ -498,6 +515,10 @@ export function createApiApp(): Express {
         req.body?.mediaType === 'movie' || req.body?.mediaType === 'tv'
           ? req.body.mediaType
           : 'all';
+      const requestedLocale = typeof req.body?.locale === 'string' ? req.body.locale : 'pt-BR';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale)
+        ? requestedLocale as 'pt-BR' | 'en-US' | 'es-ES'
+        : 'pt-BR';
       const uid = req.identity?.uid;
       const favorites = uid ? FavoritesService.list(uid) : [];
       const history = uid ? HistoryService.list(uid) : [];
@@ -507,6 +528,7 @@ export function createApiApp(): Express {
         favorites,
         history,
         preferredMediaType,
+        locale,
       });
       res.json(result);
     } catch (err) {

@@ -78,7 +78,7 @@ class CatalogServiceImpl {
     return this.syncedCatalog;
   }
 
-  async getHomeSections() {
+  async getHomeSections(locale?: string) {
     await Promise.all([SiteConfigService.ensureHydrated(), SystemSettingsService.ensureHydrated()]);
     const sys = SystemSettingsService.getSettings();
     const customRev = repositoryStore
@@ -86,7 +86,7 @@ class CatalogServiceImpl {
       .filter((c) => c.active)
       .map((c) => `${c.id}:${c.updatedAt}`)
       .join('|');
-    const homeCacheKey = `catalog:home:v2:${sys.catalogSource}:${sys.tmdbLanguage}:${sys.tmdbImageQuality}:${sys.tmdbImageBaseUrl}:${customRev}`;
+    const homeCacheKey = `catalog:home:v3:${locale || sys.tmdbLanguage}:${sys.catalogSource}:${sys.tmdbLanguage}:${sys.tmdbImageQuality}:${sys.tmdbImageBaseUrl}:${customRev}`;
     const cached = CacheService.get<Record<string, unknown>>(homeCacheKey);
     if (cached) return cached;
 
@@ -108,20 +108,20 @@ class CatalogServiceImpl {
       brazilian,
       allGenres,
     ] = await Promise.all([
-      TMDBService.getTrending(1),
-      TMDBService.getMovieList('popular', 1),
-      TMDBService.getMovieList('now_playing', 1),
-      TMDBService.getMovieList('top_rated', 1),
-      TMDBService.getMovieList('upcoming', 1),
-      TMDBService.getSeriesList('popular', 1),
-      TMDBService.getSeriesList('top_rated', 1),
-      TMDBService.getSeriesList('on_the_air', 1),
-      TMDBService.getSeriesList('airing_today', 1).catch(() => emptyPage),
-      TMDBService.discover({ mediaType: 'tv', genreId: 10766, sortBy: 'popularity', page: 1 }).catch(() => emptyPage),
-      TMDBService.discover({ mediaType: 'all', genreId: 16, language: 'ja', sortBy: 'popularity', page: 1 }).catch(() => emptyPage),
-      TMDBService.discover({ mediaType: 'tv', country: 'KR', sortBy: 'popularity', page: 1 }).catch(() => emptyPage),
-      TMDBService.discover({ mediaType: 'all', country: 'BR', sortBy: 'popularity', page: 1 }).catch(() => emptyPage),
-      TMDBService.getAllGenres(),
+      TMDBService.getTrending(1, locale),
+      TMDBService.getMovieList('popular', 1, locale),
+      TMDBService.getMovieList('now_playing', 1, locale),
+      TMDBService.getMovieList('top_rated', 1, locale),
+      TMDBService.getMovieList('upcoming', 1, locale),
+      TMDBService.getSeriesList('popular', 1, locale),
+      TMDBService.getSeriesList('top_rated', 1, locale),
+      TMDBService.getSeriesList('on_the_air', 1, locale),
+      TMDBService.getSeriesList('airing_today', 1, locale).catch(() => emptyPage),
+      TMDBService.discover({ mediaType: 'tv', genreId: 10766, sortBy: 'popularity', page: 1, locale }).catch(() => emptyPage),
+      TMDBService.discover({ mediaType: 'all', genreId: 16, language: 'ja', sortBy: 'popularity', page: 1, locale }).catch(() => emptyPage),
+      TMDBService.discover({ mediaType: 'tv', country: 'KR', sortBy: 'popularity', page: 1, locale }).catch(() => emptyPage),
+      TMDBService.discover({ mediaType: 'all', country: 'BR', sortBy: 'popularity', page: 1, locale }).catch(() => emptyPage),
+      TMDBService.getAllGenres(locale),
     ]);
 
     const customItems = repositoryStore.getCustomCatalog().filter((c) => c.active);
