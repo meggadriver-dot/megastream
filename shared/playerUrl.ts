@@ -239,7 +239,7 @@ export function getCustomSourceLangMeta(lang?: string | null): CustomSourceLangM
   if (normalized === 'sub' || normalized === 'pt-sub' || normalized === 'legendado') {
     return CUSTOM_SOURCE_LANG_OPTIONS[1];
   }
-  if (normalized === 'pt' || normalized === 'pt-br' || normalized === 'dublado' || normalized === 'portuguese') {
+  if (normalized === 'pt' || normalized === 'pt-br' || normalized === 'pob' || normalized === 'por' || normalized === 'dublado' || normalized === 'portuguese') {
     return CUSTOM_SOURCE_LANG_OPTIONS[0];
   }
   if (normalized === 'en' || normalized === 'en-us' || normalized === 'original' || normalized === 'english') {
@@ -248,6 +248,7 @@ export function getCustomSourceLangMeta(lang?: string | null): CustomSourceLangM
   if (normalized === 'es' || normalized === 'es-es' || normalized === 'espanhol' || normalized === 'spanish') {
     return CUSTOM_SOURCE_LANG_OPTIONS[3];
   }
+  if (normalized === 'auto') return CUSTOM_SOURCE_LANG_OPTIONS.find((option) => option.value === 'auto')!;
   const extended = EXTENDED_LANG_META[normalized];
   if (extended) {
     return {
@@ -257,7 +258,7 @@ export function getCustomSourceLangMeta(lang?: string | null): CustomSourceLangM
       langCode: extended.langCode,
     };
   }
-  return CUSTOM_SOURCE_LANG_OPTIONS[4];
+  return CUSTOM_SOURCE_LANG_OPTIONS.find((option) => option.value === 'auto')!;
 }
 
 export function formatSourceLanguageOptionLabel(
