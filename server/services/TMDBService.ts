@@ -760,7 +760,7 @@ class TMDBServiceImpl {
     };
   }
 
-  async getDetail(tmdbId: number, mediaType: MediaType): Promise<MediaDetail | null> {
+  async getDetail(tmdbId: number, mediaType: MediaType, locale?: string): Promise<MediaDetail | null> {
     await Promise.all([SiteConfigService.ensureHydrated(), SystemSettingsService.ensureHydrated()]);
     const customMatch = repositoryStore
       .getCustomCatalog()
@@ -839,6 +839,7 @@ class TMDBServiceImpl {
     try {
       raw = await this.request<TmdbDetailPayload>(`/${mediaType}/${tmdbId}`, {
         append_to_response: 'credits,videos,recommendations,similar',
+        language: locale,
       });
     } catch (err) {
       if (customMatch) {
@@ -892,7 +893,7 @@ class TMDBServiceImpl {
           poster_path?: string | null;
           backdrop_path?: string | null;
           parts?: TmdbRawMedia[];
-        }>(`/collection/${raw.belongs_to_collection.id}`);
+        }>(`/collection/${raw.belongs_to_collection.id}`, { language: locale });
         const parts = deduplicateMediaByTmdbId(
           (colRaw.parts ?? []).map((p) => this.mapMedia(p, 'movie'))
         ).sort((a, b) => (a.releaseDate || '9999').localeCompare(b.releaseDate || '9999'));
@@ -951,7 +952,7 @@ class TMDBServiceImpl {
     return detail;
   }
 
-  async getSeasonEpisodes(tmdbId: number, seasonNumber: number): Promise<SeasonDetail> {
+  async getSeasonEpisodes(tmdbId: number, seasonNumber: number, locale?: string): Promise<SeasonDetail> {
     await SystemSettingsService.ensureHydrated();
     if (!this.isConfigured()) {
       const demoSeason = getDemoSeasonDetail(tmdbId, seasonNumber);
@@ -999,7 +1000,7 @@ class TMDBServiceImpl {
         air_date: string;
         vote_average: number;
       }>;
-    }>(`/tv/${tmdbId}/season/${seasonNumber}`);
+    }>(`/tv/${tmdbId}/season/${seasonNumber}`, { language: locale });
 
     const episodes = (raw.episodes ?? []).map((ep) => ({
       id: ep.id,
