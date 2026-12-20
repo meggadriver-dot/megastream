@@ -5127,9 +5127,10 @@ class StreamResolverServiceImpl {
     c: ExtractedStreamCandidate,
     preferredLang: string
   ): PlayerAudioOption {
-    const meta = getCustomSourceLangMeta(c.langCode || preferredLang);
-    const lang = c.langCode || meta.langCode;
-    const cleanLanguageLabel = c.languageLabel || meta.label;
+    const lang = c.langCode || 'auto';
+    const meta = getCustomSourceLangMeta(lang);
+    const cleanLanguageLabel =
+      c.languageLabel || (lang === 'auto' ? 'Idioma não informado' : meta.label);
     const baseOption: Omit<PlayerAudioOption, 'streamUrl'> = {
       id,
       label: cleanLanguageLabel,
