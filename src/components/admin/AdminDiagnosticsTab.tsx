@@ -52,23 +52,23 @@ export function AdminDiagnosticsTab({
   }> = [
     {
       target: 'tmdb',
-      title: 'TMDB API & Catálogo',
-      subtitle: 'Valida token, URL base e resposta real do catálogo.',
+      title: tx('TMDB API & Catálogo', 'TMDB API & Catalog', 'API y catálogo de TMDB'),
+      subtitle: tx('Valida token, URL base e resposta real do catálogo.', 'Validates the token, base URL, and live catalog response.', 'Valida el token, la URL base y la respuesta real del catálogo.'),
     },
     {
       target: 'player',
-      title: 'Resolução de Player',
-      subtitle: 'Testa construção de URLs para filmes e episódios.',
+      title: tx('Resolução de Player', 'Player Resolution', 'Resolución del reproductor'),
+      subtitle: tx('Testa construção de URLs para filmes e episódios.', 'Tests URL construction for movies and episodes.', 'Prueba la construcción de URL para películas y episodios.'),
     },
     {
       target: 'streambetter',
       title: 'StreamBetter JSON & API',
-      subtitle: 'Testa feeds ao vivo, EPG e extração autenticada /api/v1/stream.',
+      subtitle: tx('Testa feeds ao vivo, EPG e extração autenticada /api/v1/stream.', 'Tests live feeds, EPG, and authenticated /api/v1/stream access.', 'Prueba feeds en vivo, EPG y acceso autenticado a /api/v1/stream.'),
     },
     {
       target: 'firestore',
       title: 'Cloud Firestore REST',
-      subtitle: 'Verifica comunicação com a base de dados na nuvem.',
+      subtitle: tx('Verifica comunicação com a base de dados na nuvem.', 'Checks connectivity to the cloud database.', 'Comprueba la comunicación con la base de datos en la nube.'),
     },
   ];
 
@@ -97,7 +97,7 @@ export function AdminDiagnosticsTab({
                 className="h-9 px-3.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5 text-amber-400" />
-                Limpar Cache ({integrations.cacheEntries})
+                {tx('Limpar Cache', 'Clear Cache', 'Limpiar caché')} ({integrations.cacheEntries})
               </button>
               <button
                 type="button"
@@ -106,14 +106,14 @@ export function AdminDiagnosticsTab({
                 style={{ backgroundColor: 'var(--ms-accent)' }}
               >
                 <Download className="w-3.5 h-3.5" />
-                Exportar Backup JSON
+                {tx('Exportar Backup JSON', 'Export JSON Backup', 'Exportar copia JSON')}
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
             <div className="p-4 rounded-xl bg-black/30 border border-white/10 space-y-1">
-              <p className="font-semibold text-white">Catálogo TMDB</p>
+              <p className="font-semibold text-white">{tx('Catálogo TMDB', 'TMDB Catalog', 'Catálogo TMDB')}</p>
               <p
                 className={
                   integrations.tmdbConfigured ? 'text-emerald-300 text-xs' : 'text-amber-300 text-xs'
@@ -141,11 +141,11 @@ export function AdminDiagnosticsTab({
                   ? `Ativa (${integrations.geminiActiveKeySource})`
                   : 'Modo Curadoria Local'}
               </p>
-              <p className="text-[11px] text-slate-400">Recomendações inteligentes</p>
+              <p className="text-[11px] text-slate-400">{tx('Recomendações inteligentes', 'Smart recommendations', 'Recomendaciones inteligentes')}</p>
             </div>
 
             <div className="p-4 rounded-xl bg-black/30 border border-white/10 space-y-1">
-              <p className="font-semibold text-white">Motor de Player</p>
+              <p className="font-semibold text-white">{tx('Motor de Player', 'Player Engine', 'Motor del reproductor')}</p>
               <p className="text-emerald-300 text-xs">
                 {integrations.playerSourceMode === 'myembed'
                   ? 'EmbedMovies BR Ativo (Sem Cloudflare)'
@@ -155,7 +155,7 @@ export function AdminDiagnosticsTab({
                       ? 'Template Customizado Ativo'
                       : 'MegaEmbed Ativo'}
               </p>
-              <p className="text-[11px] text-slate-400">Resolução oculta para usuários</p>
+              <p className="text-[11px] text-slate-400">{tx('Resolução oculta para usuários', 'Resolution hidden from users', 'Resolución oculta para usuarios')}</p>
             </div>
 
             <div className="p-4 rounded-xl bg-black/30 border border-white/10 space-y-1">
@@ -249,7 +249,7 @@ export function AdminDiagnosticsTab({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
             <Database className="w-4 h-4 text-sky-400" />
-            Registros Recentes do Sistema ({filteredLogs.length})
+            {tx('Registros Recentes do Sistema', 'Recent System Logs', 'Registros recientes del sistema')} ({filteredLogs.length})
           </h2>
           <div className="flex items-center gap-1.5">
             {(['all', 'info', 'warn', 'error'] as const).map((lvl) => (
