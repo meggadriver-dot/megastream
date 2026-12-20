@@ -363,6 +363,8 @@ export interface StreamProfile {
   preferredTheme: ThemeId;
   preferredLanguage: string;
   preferredQuality: string;
+  preferredAudioLanguage?: string;
+  preferredSubtitleLanguage?: string;
   autoplayNext: boolean;
   createdAt: string;
   updatedAt: string;
