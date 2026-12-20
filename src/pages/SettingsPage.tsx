@@ -6,10 +6,12 @@ import type { ThemeId } from '../../shared/types';
 
 export function SettingsPage() {
   const { theme, setTheme, themes } = useTheme();
-  const { profile, firebaseUser, updatePreferences } = useAuth();
+  const { profile, firebaseUser, activeProfile, updatePreferences, updatePlaybackPreferences } = useAuth();
 
   const [language, setLanguage] = useState(profile?.preferredLanguage || 'pt-BR');
   const [quality, setQuality] = useState(profile?.preferredQuality || '1080p');
+  const [audioLanguage, setAudioLanguage] = useState(activeProfile?.preferredAudioLanguage || 'pt');
+  const [subtitleLanguage, setSubtitleLanguage] = useState(activeProfile?.preferredSubtitleLanguage || 'pt');
   const [notifications, setNotifications] = useState(profile?.notificationsEnabled ?? true);
   const [parentalControl, setParentalControl] = useState(profile?.parentalControl ?? false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -125,6 +127,18 @@ export function SettingsPage() {
             </select>
           </div>
 
+          <div>
+            <label htmlFor="pref-audio-language" className="block text-xs font-medium text-slate-300 mb-1.5">Idioma preferencial do áudio</label>
+            <select id="pref-audio-language" value={audioLanguage} onChange={(e) => setAudioLanguage(e.target.value)} className="w-full h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white" style={{ borderColor: 'var(--ms-border)' }}>
+              <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="ru">Русский</option><option value="ar">العربية</option><option value="zh">中文</option><option value="original">Idioma original</option><option value="auto">Automático</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="pref-subtitle-language" className="block text-xs font-medium text-slate-300 mb-1.5">Idioma preferencial das legendas</label>
+            <select id="pref-subtitle-language" value={subtitleLanguage} onChange={(e) => setSubtitleLanguage(e.target.value)} className="w-full h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white" style={{ borderColor: 'var(--ms-border)' }}>
+              <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="ru">Русский</option><option value="ar">العربية</option><option value="zh">中文</option><option value="off">Desativadas</option><option value="auto">Automático</option>
+            </select>
+          </div>
           <div>
             <label htmlFor="pref-quality" className="block text-xs font-medium text-slate-300 mb-1.5">
               Qualidade Preferencial
