@@ -325,7 +325,9 @@ export function createApiApp(): Express {
       const id = normalizeTmdbId(req.params.id);
       if (!id) return res.status(400).json({ error: 'ID TMDB de série inválido.' });
       const seasonNumber = req.query.season ? Number(req.query.season) : 1;
-      const detail = await TMDBService.getSeasonEpisodes(id, Math.max(0, seasonNumber));
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const detail = await TMDBService.getSeasonEpisodes(id, Math.max(0, seasonNumber), locale);
       res.json(detail);
     } catch (err) {
       next(err);
