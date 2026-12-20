@@ -110,7 +110,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     group: 'Conteúdo',
     items: [
       { id: 'catalog', label: 'Catálogo & Mídias', icon: Film },
-      { id: 'channels', label: 'Canais Ao Vivo', icon: Tv },
+      { id: 'channels', label: '{tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')}', icon: Tv },
     ],
   },
   {
@@ -128,7 +128,7 @@ const TAB_TITLES: Record<AdminTab, string> = {
   apis: 'Fontes de API, Catálogo e IA',
   players: 'Player Principal MegaStream & Personalização',
   catalog: 'Catálogo & Mídias',
-  channels: 'Canais Ao Vivo',
+  channels: '{tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')}',
   users: 'Usuários, Planos & Políticas',
   logs: 'Logs, Integrações & Diagnósticos',
 };
@@ -137,9 +137,9 @@ export function AdminPage() {
   const { firebaseUser, profile, activeProfile, signInWithGoogle, logout } = useAuth();
   const locale = (activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR').toLowerCase();
   const tx = (pt: string, en: string, es: string = pt) => locale.startsWith('en') ? en : locale.startsWith('es') ? es : pt;
-  const tabTitle = (tab: AdminTab) => ({ dashboard: tx('Dashboard Geral', 'Overview Dashboard', 'Panel general'), site: tx('Personalização do Site', 'Site Customization', 'Personalización del sitio'), apis: tx('Fontes de API, Catálogo e IA', 'API Sources, Catalog & AI', 'Fuentes API, catálogo e IA'), players: tx('Player Principal MegaStream & Personalização', 'MegaStream Main Player & Customization', 'Reproductor principal y personalización de MegaStream'), catalog: tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), channels: tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo'), users: tx('Usuários, Planos & Políticas', 'Users, Plans & Policies', 'Usuarios, planes y políticas'), logs: tx('Logs, Integrações & Diagnósticos', 'Logs, Integrations & Diagnostics', 'Registros, integraciones y diagnósticos') }[tab]);
+  const tabTitle = (tab: AdminTab) => ({ dashboard: tx('Dashboard Geral', 'Overview Dashboard', 'Panel general'), site: tx('Personalização do Site', 'Site Customization', 'Personalización del sitio'), apis: tx('Fontes de API, Catálogo e IA', 'API Sources, Catalog & AI', 'Fuentes API, catálogo e IA'), players: tx('Player Principal MegaStream & Personalização', 'MegaStream Main Player & Customization', 'Reproductor principal y personalización de MegaStream'), catalog: tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), channels: tx('{tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')}', 'Live Channels', 'Canales en vivo'), users: tx('Usuários, Planos & Políticas', 'Users, Plans & Policies', 'Usuarios, planes y políticas'), logs: tx('Logs, Integrações & Diagnósticos', 'Logs, Integrations & Diagnostics', 'Registros, integraciones y diagnósticos') }[tab]);
   const navGroupLabel = (group: string) => ({ 'Visão Geral': tx('Visão Geral', 'Overview', 'General'), 'Site & Aparência': tx('Site & Aparência', 'Site & Appearance', 'Sitio y apariencia'), 'APIs & Fontes': tx('APIs & Fontes', 'APIs & Sources', 'APIs y fuentes'), 'Conteúdo': tx('Conteúdo', 'Content', 'Contenido'), 'Acesso & Sistema': tx('Acesso & Sistema', 'Access & System', 'Acceso y sistema') }[group] || group);
-  const navItemLabel = (label: string) => ({ Dashboard: tx('Dashboard', 'Dashboard', 'Panel'), 'Personalizar Site': tx('Personalizar Site', 'Customize Site', 'Personalizar sitio'), 'Fontes de API': tx('Fontes de API', 'API Sources', 'Fuentes API'), 'Player Principal': tx('Player Principal', 'Main Player', 'Reproductor principal'), 'Catálogo & Mídias': tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), 'Canais Ao Vivo': tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo'), 'Usuários & Políticas': tx('Usuários & Políticas', 'Users & Policies', 'Usuarios y políticas'), 'Logs & Diagnósticos': tx('Logs & Diagnósticos', 'Logs & Diagnostics', 'Registros y diagnósticos') }[label] || label);
+  const navItemLabel = (label: string) => ({ Dashboard: tx('Dashboard', 'Dashboard', 'Panel'), 'Personalizar Site': tx('Personalizar Site', 'Customize Site', 'Personalizar sitio'), 'Fontes de API': tx('Fontes de API', 'API Sources', 'Fuentes API'), 'Player Principal': tx('Player Principal', 'Main Player', 'Reproductor principal'), 'Catálogo & Mídias': tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), '{tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')}': tx('{tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')}', 'Live Channels', 'Canales en vivo'), 'Usuários & Políticas': tx('Usuários & Políticas', 'Users & Policies', 'Usuarios y políticas'), 'Logs & Diagnósticos': tx('Logs & Diagnósticos', 'Logs & Diagnostics', 'Registros y diagnósticos') }[label] || label);
   const { siteConfig, applySiteConfig, applyRuntimeSettings } = useSiteConfig();
   const { themes } = useTheme();
 
@@ -1600,7 +1600,7 @@ export function AdminPage() {
 
                       <div>
                         <label htmlFor="site-name" className="block text-xs text-slate-300 mb-1">
-                          Nome da Plataforma
+                          {tx('Nome da Plataforma', 'Platform Name', 'Nombre de la plataforma')}
                         </label>
                         <input
                           id="site-name"
@@ -1650,7 +1650,7 @@ export function AdminPage() {
 
                       <div>
                         <label htmlFor="site-footer" className="block text-xs text-slate-300 mb-1">
-                          Texto do Rodapé Lateral
+                          {tx('Texto do Rodapé', 'Footer Text', 'Texto del pie de página')} Lateral
                         </label>
                         <input
                           id="site-footer"
@@ -1702,7 +1702,7 @@ export function AdminPage() {
                         <div className="flex items-center gap-2.5">
                           <input
                             type="color"
-                            aria-label="Seletor visual da cor principal"
+                            aria-label="{tx('Seletor visual da cor principal', 'Primary color picker', 'Selector del color principal')}"
                             value={
                               siteDraft.accentColorHex
                                 ? `#${siteDraft.accentColorHex.replace('#', '')}`
@@ -1781,7 +1781,7 @@ export function AdminPage() {
                       {[
                         {
                           key: 'enableChannels' as const,
-                          title: 'Página de Canais Ao Vivo',
+                          title: 'Página de {tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')}',
                           desc: 'Exibe a aba Canais no menu principal.',
                         },
                         {
@@ -1835,7 +1835,7 @@ export function AdminPage() {
                             maintenanceMessage: e.target.value,
                           })
                         }
-                        placeholder="Mensagem exibida no banner quando o Modo Manutenção estiver ativo"
+                        placeholder="{tx('Mensagem exibida no banner quando o Modo Manutenção estiver ativo', 'Message shown in the banner while maintenance mode is enabled', 'Mensaje mostrado en el banner cuando el modo de mantenimiento está activo')}"
                         className="w-full h-10 px-3.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white"
                       />
                     </div>
@@ -1956,8 +1956,8 @@ export function AdminPage() {
                             onChange={(e) => setMediaType(e.target.value as MediaType)}
                             className="w-full h-10 px-3 rounded-xl bg-black/40 border border-white/10 text-sm text-white"
                           >
-                            <option value="movie">Filme</option>
-                            <option value="tv">Série</option>
+                            <option value="movie">{tx('Filme', 'Movie', 'Película')}</option>
+                            <option value="tv">{tx('Série', 'Series', 'Serie')}</option>
                           </select>
                         </div>
                         <div>
@@ -2116,7 +2116,7 @@ export function AdminPage() {
                       </h2>
                       {customCatalog.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-white/15 p-8 text-center text-sm text-slate-400">
-                          Nenhum título customizado ainda. Use o formulário ao lado para adicionar um novo filme/série ou personalizar um título existente pelo ID TMDB.
+                          {tx('Nenhum título customizado ainda. Use o formulário ao lado para adicionar um novo filme/série ou personalizar um título existente pelo ID TMDB.', 'No custom titles yet. Use the form beside this panel to add a movie or series, or customize an existing title by TMDB ID.', 'Todavía no hay títulos personalizados. Usa el formulario para añadir una película o serie, o personaliza un título existente mediante su ID de TMDB.')}
                         </div>
                       ) : (
                         <div className="space-y-3">
@@ -2205,7 +2205,7 @@ export function AdminPage() {
 
                     <div>
                       <label htmlFor="ch-name" className="block text-xs text-slate-300 mb-1">
-                        Nome da Emissora / Canal
+                        {tx('Nome da Emissora / Canal', 'Station / Channel Name', 'Nombre de la emisora / canal')}
                       </label>
                       <input
                         id="ch-name"
@@ -2227,12 +2227,12 @@ export function AdminPage() {
                         onChange={(e) => setChCategory(e.target.value as ChannelCategory)}
                         className="w-full h-10 px-3.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white"
                       >
-                        <option value="Notícias">Notícias</option>
-                        <option value="Esportes">Esportes</option>
-                        <option value="Entretenimento">Entretenimento</option>
-                        <option value="Filmes">Filmes</option>
-                        <option value="Variedades">Variedades</option>
-                        <option value="Infantil">Infantil</option>
+                        <option value="Notícias">{tx('Notícias', 'News', 'Noticias')}</option>
+                        <option value="Esportes">{tx('Esportes', 'Sports', 'Deportes')}</option>
+                        <option value="Entretenimento">{tx('Entretenimento', 'Entertainment', 'Entretenimiento')}</option>
+                        <option value="Filmes">{tx('Filmes', 'Movies', 'Películas')}</option>
+                        <option value="Variedades">{tx('Variedades', 'Variety', 'Variedades')}</option>
+                        <option value="Infantil">{tx('Infantil', 'Kids', 'Infantil')}</option>
                       </select>
                     </div>
                     <div>
@@ -2251,7 +2251,7 @@ export function AdminPage() {
                     </div>
                     <div>
                       <label htmlFor="ch-logo" className="block text-xs text-slate-300 mb-1">
-                        URL do Logotipo (opcional)
+                        {tx('URL do Logo', 'Logo URL', 'URL del logotipo')}tipo (opcional)
                       </label>
                       <input
                         id="ch-logo"
@@ -2295,10 +2295,10 @@ export function AdminPage() {
 
                   <div className="lg:col-span-7 rounded-2xl bg-[#0c1224] border border-white/10 p-6 space-y-3">
                     <h2 className="font-display text-base font-bold text-white">
-                      Canais Cadastrados ({channels.length})
+                      {tx('Canais Cadastrados', 'Registered Channels', 'Canales registrados')} ({channels.length})
                     </h2>
                     {channels.length === 0 ? (
-                      <p className="text-sm text-slate-400">Nenhum canal cadastrado ainda.</p>
+                      <p className="text-sm text-slate-400">{tx('Nenhum canal cadastrado ainda.', 'No channels registered yet.', 'Todavía no hay canales registrados.')}</p>
                     ) : (
                       <div className="space-y-2.5">
                         {channels.map((ch) => (
@@ -2390,7 +2390,7 @@ export function AdminPage() {
                         type="search"
                         value={userSearch}
                         onChange={(e) => setUserSearch(e.target.value)}
-                        placeholder="Filtrar por nome ou e-mail..."
+                        placeholder={tx('Filtrar por nome ou e-mail...', 'Filter by name or email...', 'Filtrar por nombre o correo...')}
                         className="h-9 px-3.5 rounded-xl bg-black/40 border border-white/10 text-xs text-white w-full sm:w-64"
                       />
                     </div>
@@ -2422,8 +2422,8 @@ export function AdminPage() {
                                   aria-label={`Permissão de ${u.email}`}
                                   className="px-2.5 py-1 rounded-lg bg-black/40 border border-white/10 text-xs text-white"
                                 >
-                                  <option value="user">Usuário</option>
-                                  <option value="admin">Administrador</option>
+                                  <option value="user">{tx('Usuário', 'User', 'Usuario')}</option>
+                                  <option value="admin">{tx('Administrador', 'Administrator', 'Administrador')}</option>
                                 </select>
                               </td>
                               <td className="p-4">
@@ -2436,16 +2436,16 @@ export function AdminPage() {
                                   className="px-2.5 py-1 rounded-lg bg-black/40 border border-white/10 text-xs text-sky-300 uppercase"
                                 >
                                   <option value="free">Free</option>
-                                  <option value="monthly">Mensal</option>
-                                  <option value="quarterly">Trimestral</option>
-                                  <option value="annual">Anual</option>
+                                  <option value="monthly">{tx('Mensal', 'Monthly', 'Mensual')}</option>
+                                  <option value="quarterly">{tx('Trimestral', 'Quarterly', 'Trimestral')}</option>
+                                  <option value="annual">{tx('Anual', 'Annual', 'Anual')}</option>
                                 </select>
                               </td>
                               <td className="p-4 text-xs">
                                 {u.blocked ? (
-                                  <span className="text-red-300">Bloqueado</span>
+                                  <span className="text-red-300">{tx('Bloqueado', 'Blocked', 'Bloqueado')}</span>
                                 ) : (
-                                  <span className="text-emerald-300">Ativo</span>
+                                  <span className="text-emerald-300">{tx('Ativo', 'Active', 'Activo')}</span>
                                 )}
                               </td>
                               <td className="p-4 text-right">
