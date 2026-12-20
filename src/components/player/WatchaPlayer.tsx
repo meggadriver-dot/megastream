@@ -224,7 +224,11 @@ export function WatchaPlayer({
     const preferred = wanted && wanted !== 'auto'
       ? audioOptions.find((option) => normalizeMediaLanguage(option.lang) === wanted)
       : undefined;
-    return preferred?.id || audioOptions[0]?.id || 'default';
+    const original = normalizeMediaLanguage(originalLanguage);
+    const originalOption = original
+      ? audioOptions.find((option) => normalizeMediaLanguage(option.lang) === original)
+      : undefined;
+    return preferred?.id || originalOption?.id || audioOptions[0]?.id || 'default';
   });
   const [activeBackupStream, setActiveBackupStream] = useState<{
     streamUrl: string;
@@ -236,9 +240,9 @@ export function WatchaPlayer({
     const base =
       found || {
         id: 'default',
-        label: preferredLang === 'en' ? 'Inglês / Original' : 'Dublado (PT-BR)',
-        languageLabel: preferredLang === 'en' ? 'Inglês / Original' : 'Dublado (PT-BR)',
-        lang: preferredLang === 'en' ? 'en-us' : 'pt-br',
+        label: 'Idioma não informado',
+        languageLabel: 'Idioma não informado',
+        lang: 'auto',
         streamUrl,
         streamKind,
       };
@@ -440,7 +444,11 @@ export function WatchaPlayer({
     const preferredAudio = wantedAudio && wantedAudio !== 'auto'
       ? audioOptions.find((option) => normalizeMediaLanguage(option.lang) === wantedAudio)
       : undefined;
-    setSelectedAudioId(preferredAudio?.id || audioOptions[0]?.id || 'default');
+    const original = normalizeMediaLanguage(originalLanguage);
+    const originalAudio = original
+      ? audioOptions.find((option) => normalizeMediaLanguage(option.lang) === original)
+      : undefined;
+    setSelectedAudioId(preferredAudio?.id || originalAudio?.id || audioOptions[0]?.id || 'default');
     setIsEnded(false);
   }, [streamUrl, audioOptions, preferredAudioLanguage, originalLanguage]);
 
@@ -665,11 +673,17 @@ export function WatchaPlayer({
 
         const applyPreferredHlsAudio = (tracks: typeof hls.audioTracks) => {
           if (!tracks?.length || preferredHlsAudioAppliedRef.current === activeStream.streamUrl) return;
-          const wanted = preferredAudioLanguage === 'original'
+          const preferred = preferredAudioLanguage === 'original'
             ? normalizeMediaLanguage(originalLanguage)
             : normalizeMediaLanguage(preferredAudioLanguage);
-          if (!wanted || wanted === 'auto') return;
-          const matchIndex = tracks.findIndex((track) => normalizeMediaLanguage(track.lang) === wanted);
+          const original = normalizeMediaLanguage(originalLanguage);
+          const wantedLanguages = [preferred, original].filter(
+            (language, index, all) => Boolean(language) && language !== 'auto' && all.indexOf(language) === index
+          );
+          if (wantedLanguages.length === 0) return;
+          const matchIndex = tracks.findIndex((track) =>
+            wantedLanguages.includes(normalizeMediaLanguage(track.lang))
+          );
           if (matchIndex >= 0) {
             hls.audioTrack = matchIndex;
             setCurrentHlsAudio(matchIndex);
