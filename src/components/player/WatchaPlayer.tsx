@@ -2411,7 +2411,7 @@ export function WatchaPlayer({
                   <h3 className="font-display text-base font-bold text-white">
                     Reproduzir Diretamente na TV
                   </h3>
-                  <p className="text-[11px] text-slate-400">{tx('{tx('Transmissão para Smart TV e Google Cast', 'Stream to Smart TV and Google Cast', 'Transmitir a Smart TV y Google Cast')}', 'Stream to Smart TV and Google Cast', 'Transmitir a Smart TV y Google Cast')}</p>
+                  <p className="text-[11px] text-slate-400">{tx('Transmissão para Smart TV e Google Cast', 'Stream to Smart TV and Google Cast', 'Transmitir a Smart TV y Google Cast')}</p>
                 </div>
               </div>
               <button
@@ -2447,7 +2447,7 @@ export function WatchaPlayer({
                 )}
                 <div className="flex items-center gap-2 mt-1">
                   <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                    {tx('{tx('Transmissão Direta', 'Direct stream', 'Transmisión directa')}', 'Direct stream', 'Transmisión directa')}
+                    {tx('Transmissão Direta', 'Direct stream', 'Transmisión directa')}
                   </span>
                   <span className="text-[11px] text-slate-400 font-mono-tabular">
                     {currentTime ? formatClock(currentTime) : '00:00'}
