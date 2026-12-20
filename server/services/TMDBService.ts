@@ -567,7 +567,7 @@ class TMDBServiceImpl {
         const found = await this.request<{
           movie_results?: TmdbRawMedia[];
           tv_results?: TmdbRawMedia[];
-        }>(`/find/${target.imdbId}`, { external_source: 'imdb_id' });
+        }>(`/find/${target.imdbId}`, { external_source: 'imdb_id', language: locale });
         const items = deduplicateMediaByTmdbId([
           ...(mediaType !== 'tv' ? (found.movie_results ?? []).map((r) => this.mapMedia(r, 'movie')) : []),
           ...(mediaType !== 'movie' ? (found.tv_results ?? []).map((r) => this.mapMedia(r, 'tv')) : []),
@@ -587,7 +587,7 @@ class TMDBServiceImpl {
 
     if (page === 1 && target.kind === 'tmdb_typed') {
       try {
-        const detail = await this.getDetail(target.tmdbId, target.mediaType);
+        const detail = await this.getDetail(target.tmdbId, target.mediaType, locale);
         const items = detail ? [detail] : [];
         return {
           items,
