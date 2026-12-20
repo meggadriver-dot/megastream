@@ -69,6 +69,24 @@ export function ExplorePage() {
   const { activeProfile, profile } = useAuth();
   const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
   const tr = (key: Parameters<typeof translate>[1]) => translate(locale, key);
+  const quickCategoryLabel = (id: string, fallback: string) => {
+    const labels: Record<string, [string, string, string]> = {
+      all: ['Todos', 'All', 'Todos'], movie: ['Filmes', 'Movies', 'Películas'],
+      tv: ['Séries', 'Series', 'Series'], novelas: ['Novelas', 'Soap operas', 'Telenovelas'],
+      animes: ['Animes', 'Anime', 'Anime'], doramas: ['Doramas', 'K-dramas', 'Dramas coreanos'],
+      brasil: ['Brasil', 'Brazil', 'Brasil'], '16': ['Animações', 'Animation', 'Animación'],
+      '10762': ['Infantil', 'Kids', 'Infantil'], '99': ['Documentários', 'Documentaries', 'Documentales'],
+      '28': ['Ação', 'Action', 'Acción'], '12': ['Aventura', 'Adventure', 'Aventura'],
+      '35': ['Comédia', 'Comedy', 'Comedia'], '18': ['Drama', 'Drama', 'Drama'],
+      '27': ['Terror', 'Horror', 'Terror'], '878': ['Ficção Científica', 'Science Fiction', 'Ciencia ficción'],
+      '14': ['Fantasia', 'Fantasy', 'Fantasía'], '10749': ['Romance', 'Romance', 'Romance'],
+      '53': ['Suspense', 'Thriller', 'Suspense'], '80': ['Crime', 'Crime', 'Crimen'],
+      '9648': ['Mistério', 'Mystery', 'Misterio'], '10751': ['Família', 'Family', 'Familia'],
+    };
+    const values = labels[id];
+    if (!values) return fallback;
+    return locale.toLowerCase().startsWith('en') ? values[1] : locale.toLowerCase().startsWith('es') ? values[2] : values[0];
+  };
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [debouncedQuery, setDebouncedQuery] = useState(searchParams.get('q') || '');
@@ -414,7 +432,7 @@ export function ExplorePage() {
               }`}
               style={isActive ? { backgroundColor: 'var(--ms-accent)' } : undefined}
             >
-              {cat.label}
+              {quickCategoryLabel(cat.id, cat.label)}
             </button>
           );
         })}
