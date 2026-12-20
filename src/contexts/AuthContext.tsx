@@ -133,7 +133,7 @@ interface AuthContextValue {
   }) => Promise<void>;
   removeFromHistory: (tmdbId: number, mediaType: MediaType) => Promise<void>;
   updatePreferences: (updates: Partial<UserProfile>) => Promise<void>;
-  updatePlaybackPreferences: (updates: { preferredAudioLanguage?: string; preferredSubtitleLanguage?: string }) => Promise<void>;
+  updatePlaybackPreferences: (updates: { preferredLanguage?: string; preferredQuality?: string; preferredAudioLanguage?: string; preferredSubtitleLanguage?: string }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -1233,11 +1233,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeLocalJson(histKey, next);
   };
 
-  const updatePlaybackPreferences = async (updates: { preferredAudioLanguage?: string; preferredSubtitleLanguage?: string }) => {
+  const updatePlaybackPreferences = async (updates: { preferredLanguage?: string; preferredQuality?: string; preferredAudioLanguage?: string; preferredSubtitleLanguage?: string }) => {
     const current = storedProfiles.find((item) => item.id === activeProfileId);
     if (!current) throw new Error('Perfil ativo não encontrado.');
     const nextStored = {
       ...current,
+      ...(updates.preferredLanguage !== undefined ? { preferredLanguage: updates.preferredLanguage } : {}),
+      ...(updates.preferredQuality !== undefined ? { preferredQuality: updates.preferredQuality } : {}),
       ...(updates.preferredAudioLanguage !== undefined ? { preferredAudioLanguage: updates.preferredAudioLanguage } : {}),
       ...(updates.preferredSubtitleLanguage !== undefined ? { preferredSubtitleLanguage: updates.preferredSubtitleLanguage } : {}),
       updatedAt: new Date().toISOString(),
@@ -1248,8 +1250,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       writeLocalJson(getUserProfilesKey(firebaseUser.uid), nextList);
       try {
         await updateDoc(doc(db, 'users', firebaseUser.uid, 'profiles', activeProfileId), {
-          ...(updates.preferredAudioLanguage !== undefined ? { preferredAudioLanguage: updates.preferredAudioLanguage } : {}),
-          ...(updates.preferredSubtitleLanguage !== undefined ? { preferredSubtitleLanguage: updates.preferredSubtitleLanguage } : {}),
+          ...(updates.preferredLanguage !== undefined ? { preferredLanguage: updates.preferredLanguage.slice(0, 16) } : {}),
+          ...(updates.preferredQuality !== undefined ? { preferredQuality: updates.preferredQuality.slice(0, 16) } : {}),
+          ...(updates.preferredAudioLanguage !== undefined ? { preferredAudioLanguage: updates.preferredAudioLanguage.slice(0, 16) } : {}),
+          ...(updates.preferredSubtitleLanguage !== undefined ? { preferredSubtitleLanguage: updates.preferredSubtitleLanguage.slice(0, 16) } : {}),
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
