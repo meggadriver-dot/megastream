@@ -15,6 +15,7 @@ import type {
 import { DemoBanner } from '../components/DemoBanner';
 import { MediaCard } from '../components/MediaCard';
 import { apiRequest } from '../services/apiClient';
+import { useAuth } from '../contexts/AuthContext';
 
 interface QuickCategoryItem {
   id: string;
@@ -64,6 +65,8 @@ function parseSortParam(raw: string | null): CatalogSortBy {
 }
 
 export function ExplorePage() {
+  const { activeProfile, profile } = useAuth();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [debouncedQuery, setDebouncedQuery] = useState(searchParams.get('q') || '');
@@ -162,7 +165,7 @@ export function ExplorePage() {
       tv: GenreItem[];
       unified?: GenreItem[];
       providers?: WatchProviderOption[];
-    }>('/api/genres')
+    }>('/api/genres?locale=' + encodeURIComponent(locale))
       .then((res) =>
         setGenres({
           movie: res.movie ?? [],
@@ -172,7 +175,7 @@ export function ExplorePage() {
         })
       )
       .catch(() => {});
-  }, []);
+  }, [locale]);
 
   const syncUrlParams = useCallback(
     (overrides: Partial<{
@@ -226,6 +229,7 @@ export function ExplorePage() {
       try {
         const params = new URLSearchParams();
         params.set('type', mediaType);
+        params.set('locale', locale);
         params.set('sortBy', sortBy);
         params.set('page', String(targetPage));
         if (genreId) params.set('genreId', genreId);
@@ -262,7 +266,7 @@ export function ExplorePage() {
         setLoadingMore(false);
       }
     },
-    [country, debouncedQuery, decade, genreId, language, mediaType, minRating, provider, sortBy, year]
+    [country, debouncedQuery, decade, genreId, language, locale, mediaType, minRating, provider, sortBy, year]
   );
 
   useEffect(() => {
