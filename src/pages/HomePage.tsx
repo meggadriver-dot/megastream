@@ -8,6 +8,7 @@ import { DemoBanner } from '../components/DemoBanner';
 import { MediaRow } from '../components/MediaRow';
 import { useAuth } from '../contexts/AuthContext';
 import { apiRequest } from '../services/apiClient';
+import { translate } from '../i18n';
 
 interface HomeCatalogPayload {
   featured: MediaItem | null;
@@ -30,7 +31,9 @@ interface HomeCatalogPayload {
 }
 
 export function HomePage() {
-  const { history, isFavorite, toggleFavorite, removeFromHistory } = useAuth();
+  const { history, isFavorite, toggleFavorite, removeFromHistory, activeProfile, profile } = useAuth();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
+  const tr = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const [data, setData] = useState<HomeCatalogPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +93,7 @@ export function HomePage() {
         <h1 className="font-display text-xl font-bold text-white">
           Não foi possível carregar o catálogo
         </h1>
-        <p className="text-sm text-slate-300">{error || 'Tente novamente em alguns instantes.'}</p>
+        <p className="text-sm text-slate-300">{error || tr('home.retryDescription')}</p>
         <button
           type="button"
           onClick={() => window.location.reload()}
@@ -135,7 +138,7 @@ export function HomePage() {
 
           <div className="relative z-10 p-6 sm:p-10 max-w-2xl space-y-4">
             <div className="flex items-center gap-2 text-xs sm:text-sm text-sky-300 font-medium">
-              <span>{featured.mediaType === 'tv' ? 'Série em Destaque' : 'Filme em Destaque'}</span>
+              <span>{featured.mediaType === 'tv' ? tr('home.featuredSeries') : tr('home.featuredMovie')}</span>
               <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1 text-amber-400 font-mono-tabular">
                 <Star className="w-3.5 h-3.5 fill-amber-400" aria-hidden="true" />
@@ -203,7 +206,7 @@ export function HomePage() {
             </div>
 
             {heroPool.length > 1 && (
-              <div className="flex items-center gap-2 pt-2" role="tablist" aria-label="Destaques">
+              <div className="flex items-center gap-2 pt-2" role="tablist" aria-label={tr('home.catalog')}>
                 {heroPool.map((item, idx) => (
                   <button
                     key={`${item.mediaType}-${item.tmdbId}`}
@@ -224,7 +227,7 @@ export function HomePage() {
       )}
 
       {/* Quick Genre & Streaming Bar */}
-      <section className="space-y-3" aria-label="Categorias e plataformas TMDB">
+      <section className="space-y-3" aria-label={tr('home.catalog')}>
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-display text-lg font-bold text-white">Explorar Catálogo TMDB</h2>
           <div className="flex items-center gap-4">
@@ -320,7 +323,7 @@ export function HomePage() {
       </section>
 
       {history.length > 0 && (
-        <section className="space-y-3" aria-label="Continuar Assistindo">
+        <section className="space-y-3" aria-label={tr('home.continueWatching')}>
           <div className="flex items-center justify-between gap-4">
             <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-white">
               Continuar Assistindo
@@ -384,7 +387,7 @@ export function HomePage() {
                         <span className="px-2 py-0.5 rounded-md bg-black/75 border border-white/15">
                           {item.mediaType === 'tv' && item.seasonNumber
                             ? `T${item.seasonNumber} · Ep.${item.episodeNumber || 1}`
-                            : 'Filme'}
+                            : tr('home.movie')}
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-black/75 border border-white/15">
                           {pct}%
@@ -415,7 +418,7 @@ export function HomePage() {
                       void removeFromHistory(item.tmdbId, item.mediaType);
                     }}
                     aria-label={`Remover ${item.title} de Continuar Assistindo`}
-                    title="Remover de Continuar Assistindo"
+                    title={tr('home.removeContinue')}
                     className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-black/75 border border-white/15 text-slate-200 hover:text-white hover:bg-red-600/80 flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
