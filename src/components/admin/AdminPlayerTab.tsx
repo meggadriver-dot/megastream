@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { translateInline } from '../../i18n';
 import {
   Activity,
   AlertTriangle,
@@ -118,6 +120,9 @@ export function AdminPlayerTab({
   onSave,
   onTestPlayer,
 }: AdminPlayerTabProps) {
+  const { activeProfile, profile } = useAuth();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
+  const tx = (pt: string, en: string, es: string = pt) => translateInline(locale, pt, en, es);
   const { siteConfig } = useSiteConfig();
 
   const customSources = sanitizeCustomVideoSources(playerConfig.customSources);
@@ -516,7 +521,7 @@ export function AdminPlayerTab({
               className="h-9 px-3.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
             >
               <Activity className="w-3.5 h-3.5 text-sky-400" />
-              {testingPlayer ? 'Testando...' : 'Testar Resolução'}
+              {testingPlayer ? tx('Testando...', 'Testing...', 'Probando...') : tx('Testar Resolução', 'Test Resolution', 'Probar resolución')}
             </button>
             <button
               type="submit"
@@ -956,7 +961,7 @@ export function AdminPlayerTab({
               className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Activity className="w-3.5 h-3.5 text-sky-400" />
-              {testingSources ? 'Testando Fontes...' : 'Testar Fontes'}
+              {testingSources ? tx('Testando Fontes...', 'Testing Sources...', 'Probando fuentes...') : tx('Testar Fontes', 'Test Sources', 'Probar fuentes')}
             </button>
             <span className="text-xs font-mono-tabular text-slate-300 px-3 py-1 rounded-lg bg-white/5 border border-white/10 shrink-0">
               {customSources.filter((s) => s.active).length} ativas / {customSources.length} cadastradas
