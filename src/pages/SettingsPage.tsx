@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bell, Check, Globe, Lock, Palette, Shield, Sliders } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -15,6 +15,11 @@ export function SettingsPage() {
   const [notifications, setNotifications] = useState(profile?.notificationsEnabled ?? true);
   const [parentalControl, setParentalControl] = useState(profile?.parentalControl ?? false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAudioLanguage(activeProfile?.preferredAudioLanguage || 'pt');
+    setSubtitleLanguage(activeProfile?.preferredSubtitleLanguage || 'pt');
+  }, [activeProfile?.id, activeProfile?.preferredAudioLanguage, activeProfile?.preferredSubtitleLanguage]);
 
   const handleThemeSelect = async (nextTheme: ThemeId) => {
     setTheme(nextTheme);
