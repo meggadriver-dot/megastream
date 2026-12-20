@@ -7,7 +7,9 @@ import { useAuth } from '../contexts/AuthContext';
 import { apiRequest } from '../services/apiClient';
 
 export function PlansPage() {
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, profile, activeProfile } = useAuth();
+  const locale = (activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR').toLowerCase();
+  const tx = (pt: string, en: string, es: string = pt) => locale.startsWith('en') ? en : locale.startsWith('es') ? es : pt;
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [subscription, setSubscription] = useState<SubscriptionRecord | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -27,7 +29,7 @@ export function PlansPage() {
 
   const handleSelectPlan = async (planId: Exclude<PlanId, 'free'>) => {
     if (!firebaseUser) {
-      setFeedback('Entre na sua conta primeiro para registrar sua intenção de assinatura.');
+      setFeedback(tx('Entre na sua conta primeiro para registrar sua intenção de assinatura.', 'Sign in first to register your subscription intent.', 'Inicia sesión primero para registrar tu intención de suscripción.'));
       return;
     }
     setSubmitting(planId);
@@ -40,7 +42,7 @@ export function PlansPage() {
       setSubscription(record);
       setFeedback(record.gatewayNotice);
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Erro ao selecionar plano.');
+      setFeedback(err instanceof Error ? err.message : tx('Erro ao selecionar plano.', 'Could not select the plan.', 'No se pudo seleccionar el plan.'));
     } finally {
       setSubmitting(null);
     }
@@ -51,30 +53,30 @@ export function PlansPage() {
       <div className="text-center space-y-2 max-w-2xl mx-auto">
         <div className="inline-flex items-center gap-2 text-xs font-semibold text-sky-300">
           <Crown className="w-4 h-4" />
-          Planos e Assinaturas
+          {tx('Planos e Assinaturas', 'Plans and Subscriptions', 'Planes y suscripciones')}
         </div>
         <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-white [text-wrap:balance]">
-          Escolha o plano ideal para você
+          {tx('Escolha o plano ideal para você', 'Choose the right plan for you', 'Elige el plan ideal para ti')}
         </h1>
         <p className="text-sm sm:text-base text-slate-300">
-          Controle transparente de assinatura, benefícios, vencimento e integração preparada para gateway de pagamento.
+          {tx('Controle transparente de assinatura, benefícios, vencimento e integração preparada para gateway de pagamento.', 'Transparent subscription management, benefits, billing dates, and payment gateway integration readiness.', 'Gestión transparente de suscripciones, beneficios, vencimientos e integración con pasarela de pago.')}
         </p>
       </div>
 
       {subscription && (
         <div className="ms-glass rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 border-sky-400/30">
           <div>
-            <p className="text-xs text-slate-400">Status da Assinatura</p>
+            <p className="text-xs text-slate-400">{tx('Status da Assinatura', 'Subscription Status', 'Estado de la suscripción')}</p>
             <p className="text-sm font-semibold text-white">
-              Plano selecionado: <span className="text-sky-300 uppercase">{subscription.planId}</span> ·{' '}
+              {tx('Plano selecionado:', 'Selected plan:', 'Plan seleccionado:')} <span className="text-sky-300 uppercase">{subscription.planId}</span> ·{' '}
               {subscription.status === 'pending_gateway'
-                ? 'Aguardando integração do gateway'
+                ? tx('Aguardando integração do gateway', 'Awaiting payment gateway integration', 'Esperando la integración de la pasarela')
                 : subscription.status}
             </p>
           </div>
           {subscription.expiresAt && (
             <p className="text-xs text-slate-300 font-mono-tabular">
-              Ciclo previsto até {new Date(subscription.expiresAt).toLocaleDateString('pt-BR')}
+              {tx('Ciclo previsto até', 'Billing cycle through', 'Ciclo previsto hasta')} {new Date(subscription.expiresAt).toLocaleDateString(locale.startsWith('en') ? 'en-US' : locale.startsWith('es') ? 'es-ES' : 'pt-BR')}
             </p>
           )}
         </div>
@@ -99,7 +101,7 @@ export function PlansPage() {
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-xl font-bold text-white">{plan.name}</h2>
                 {plan.popular && (
-                  <span className="text-xs font-semibold text-sky-300">Mais Popular</span>
+                  <span className="text-xs font-semibold text-sky-300">{tx('Mais Popular', 'Most Popular', 'Más popular')}</span>
                 )}
               </div>
               <p className="text-xs text-slate-400">{plan.subtitle}</p>
@@ -129,7 +131,7 @@ export function PlansPage() {
                 className="w-full h-11 rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer"
                 style={{ backgroundColor: 'var(--ms-accent)' }}
               >
-                {submitting === plan.id ? 'Registrando...' : `Selecionar ${plan.name}`}
+                {submitting === plan.id ? tx('Registrando...', 'Submitting...', 'Registrando...') : `${tx('Selecionar', 'Select', 'Seleccionar')} ${plan.name}`}
               </button>
             ) : (
               <Link
@@ -137,7 +139,7 @@ export function PlansPage() {
                 className="w-full h-11 rounded-xl text-sm font-semibold text-white flex items-center justify-center"
                 style={{ backgroundColor: 'var(--ms-accent)' }}
               >
-                Entrar para Assinar
+                {tx('Entrar para Assinar', 'Sign in to Subscribe', 'Inicia sesión para suscribirte')}
               </Link>
             )}
           </article>
@@ -145,7 +147,7 @@ export function PlansPage() {
       </div>
 
       <p className="text-center text-xs text-slate-400">
-        Ambiente preparado para checkout real via Stripe ou Mercado Pago. Nenhum pagamento fictício é processado nesta etapa.
+        {tx('Ambiente preparado para checkout real via Stripe ou Mercado Pago. Nenhum pagamento fictício é processado nesta etapa.', 'Ready for real checkout through Stripe or Mercado Pago. No simulated payments are processed at this stage.', 'Entorno preparado para pagos reales mediante Stripe o Mercado Pago. En esta etapa no se procesan pagos ficticios.')}
       </p>
     </div>
   );
