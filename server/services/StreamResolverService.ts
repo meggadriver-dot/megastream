@@ -843,8 +843,8 @@ class StreamResolverServiceImpl {
           if (!probe.ok) return null;
 
           const srvLangRaw = (srv.lang || params.langHint || '').trim().toLowerCase();
-          let langCode = 'en-us';
-          let languageLabel = 'Inglês / Original';
+          let langCode = 'auto';
+          let languageLabel = 'Idioma não informado';
           if (/^(?:pt|portugu)/i.test(srvLangRaw)) {
             langCode = 'pt-br';
             languageLabel = 'Dublado (PT-BR)';
@@ -1204,9 +1204,9 @@ class StreamResolverServiceImpl {
           return {
             streamUrl: probe.finalUrl || picked.url,
             streamKind: probe.kind,
-            audioLabel: 'Inglês / Original',
-            langCode: 'en-us',
-            languageLabel: 'Inglês / Original',
+            audioLabel: 'Idioma não informado',
+            langCode: 'auto',
+            languageLabel: 'Idioma não informado',
             posterUrl: null,
             referer: probe.sendReferer && picked.sendUserAgent ? 'https://vidlink.pro/' : '',
             origin: probe.sendReferer && picked.sendUserAgent ? 'https://vidlink.pro' : '',
@@ -1359,9 +1359,9 @@ class StreamResolverServiceImpl {
         candidate: {
           streamUrl: probe.finalUrl || playlistUrl,
           streamKind: probe.kind,
-          audioLabel: 'Inglês / Original',
-          langCode: 'en-us',
-          languageLabel: 'Inglês / Original',
+          audioLabel: 'Idioma não informado',
+          langCode: 'auto',
+          languageLabel: 'Idioma não informado',
           posterUrl: null,
           referer: probe.sendReferer ? 'https://cinejoy.pk/' : '',
           origin: probe.sendReferer ? 'https://cinejoy.pk' : '',
@@ -1905,9 +1905,9 @@ class StreamResolverServiceImpl {
             return {
               streamUrl: probe.finalUrl || url,
               streamKind: probe.kind,
-              audioLabel: 'Inglês / Original',
-              langCode: 'en-us',
-              languageLabel: 'Inglês / Original',
+              audioLabel: 'Idioma não informado',
+              langCode: 'auto',
+              languageLabel: 'Idioma não informado',
               posterUrl: null,
               referer: probe.sendReferer ? 'https://hexa.su/' : '',
               origin: probe.sendReferer ? 'https://hexa.su' : '',
@@ -2083,9 +2083,9 @@ class StreamResolverServiceImpl {
               return {
                 streamUrl: probe.finalUrl || streamUrl,
                 streamKind: probe.kind,
-                audioLabel: 'Inglês / Original',
-                langCode: 'en-us',
-                languageLabel: 'Inglês / Original',
+                audioLabel: 'Idioma não informado',
+                langCode: 'auto',
+                languageLabel: 'Idioma não informado',
                 posterUrl: null,
                 referer: probe.sendReferer ? 'https://vidup.to/' : '',
                 origin: probe.sendReferer ? 'https://vidup.to' : '',
@@ -2964,7 +2964,7 @@ class StreamResolverServiceImpl {
                 ? 'Dublado (PT-BR)'
                 : vid.langCode === 'es-es'
                   ? 'Espanhol'
-                  : 'Inglês / Original';
+                  : 'Idioma não informado';
 
             return {
               streamUrl: probe.finalUrl || hlsUrl,
@@ -3254,9 +3254,9 @@ class StreamResolverServiceImpl {
           candidates.push({
             streamUrl: probe.finalUrl || streamUrl,
             streamKind: probe.kind,
-            audioLabel: 'Inglês / Original',
-            langCode: 'en-us',
-            languageLabel: 'Inglês / Original',
+            audioLabel: 'Idioma não informado',
+            langCode: 'auto',
+            languageLabel: 'Idioma não informado',
             posterUrl: null,
             referer: probe.sendReferer ? `${frameOrigin}/` : '',
             origin: probe.sendReferer ? frameOrigin : '',
@@ -4933,8 +4933,8 @@ class StreamResolverServiceImpl {
         sendUserAgent: extracted.sendUserAgent,
         streamKind: extracted.streamKind === 'video' ? 'video' : 'hls',
       });
-      const langCode = extracted.langCode || 'en-us';
-      const languageLabel = extracted.languageLabel || 'Inglês / Original';
+      const langCode = extracted.langCode || 'auto';
+      const languageLabel = extracted.languageLabel || 'Idioma não informado';
       const optId = `audio_cinejoy_${idx}_${langCode}`;
       const playbackKind = extracted.streamKind === 'video' ? 'video' : 'hls';
 
@@ -4964,8 +4964,8 @@ class StreamResolverServiceImpl {
         sendUserAgent: extracted.sendUserAgent,
         streamKind: extracted.streamKind === 'video' ? 'video' : 'hls',
       });
-      const langCode = extracted.langCode || 'en-us';
-      const languageLabel = extracted.languageLabel || 'Inglês / Original';
+      const langCode = extracted.langCode || 'auto';
+      const languageLabel = extracted.languageLabel || 'Idioma não informado';
       const optId = `audio_vidlink_${idx}_${langCode}`;
       const playbackKind = extracted.streamKind === 'video' ? 'video' : 'hls';
 
