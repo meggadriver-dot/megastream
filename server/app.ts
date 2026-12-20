@@ -515,6 +515,10 @@ export function createApiApp(): Express {
         req.body?.mediaType === 'movie' || req.body?.mediaType === 'tv'
           ? req.body.mediaType
           : 'all';
+      const requestedLocale = typeof req.body?.locale === 'string' ? req.body.locale : 'pt-BR';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale)
+        ? requestedLocale as 'pt-BR' | 'en-US' | 'es-ES'
+        : 'pt-BR';
       const uid = req.identity?.uid;
       const favorites = uid ? FavoritesService.list(uid) : [];
       const history = uid ? HistoryService.list(uid) : [];
@@ -524,6 +528,7 @@ export function createApiApp(): Express {
         favorites,
         history,
         preferredMediaType,
+        locale,
       });
       res.json(result);
     } catch (err) {
