@@ -274,18 +274,19 @@ class TMDBServiceImpl {
     };
   }
 
-  async getGenres(mediaType: MediaType): Promise<GenreItem[]> {
+  async getGenres(mediaType: MediaType, locale?: string): Promise<GenreItem[]> {
     await SystemSettingsService.ensureHydrated();
     if (!this.isConfigured()) {
       return mediaType === 'movie' ? DEMO_MOVIE_GENRES : DEMO_TV_GENRES;
     }
-    const res = await this.request<{ genres: GenreItem[] }>(`/genre/${mediaType}/list`);
+    const res = await this.request<{ genres: GenreItem[] }>(`/genre/${mediaType}/list`, { language: locale });
     return res.genres ?? [];
   }
 
   async getMovieList(
     category: 'popular' | 'now_playing' | 'top_rated' | 'upcoming',
-    page = 1
+    page = 1,
+    locale?: string
   ): Promise<PaginatedCatalogResponse> {
     await SystemSettingsService.ensureHydrated();
     if (!this.isConfigured()) {
@@ -304,7 +305,7 @@ class TMDBServiceImpl {
       page: number;
       total_pages: number;
       total_results: number;
-    }>(`/movie/${category}`, { page });
+    }>(`/movie/${category}`, { page, language: locale });
 
     return {
       items: deduplicateMediaByTmdbId((res.results ?? []).map((r) => this.mapMedia(r, 'movie'))),
@@ -318,7 +319,8 @@ class TMDBServiceImpl {
 
   async getSeriesList(
     category: 'popular' | 'top_rated' | 'on_the_air' | 'airing_today',
-    page = 1
+    page = 1,
+    locale?: string
   ): Promise<PaginatedCatalogResponse> {
     await SystemSettingsService.ensureHydrated();
     if (!this.isConfigured()) {
@@ -337,7 +339,7 @@ class TMDBServiceImpl {
       page: number;
       total_pages: number;
       total_results: number;
-    }>(`/tv/${category}`, { page });
+    }>(`/tv/${category}`, { page, language: locale });
 
     return {
       items: deduplicateMediaByTmdbId((res.results ?? []).map((r) => this.mapMedia(r, 'tv'))),
@@ -349,7 +351,7 @@ class TMDBServiceImpl {
     };
   }
 
-  async getTrending(page = 1): Promise<PaginatedCatalogResponse> {
+  async getTrending(page = 1, locale?: string): Promise<PaginatedCatalogResponse> {
     await SystemSettingsService.ensureHydrated();
     if (!this.isConfigured()) {
       const subset = filterAndSortMedia(this.getDemoOrCustomBaseCatalog(), {
@@ -365,7 +367,7 @@ class TMDBServiceImpl {
       page: number;
       total_pages: number;
       total_results: number;
-    }>('/trending/all/week', { page });
+    }>('/trending/all/week', { page, language: locale });
 
     const valid = (res.results ?? []).filter((r) => r.media_type === 'movie' || r.media_type === 'tv');
     return {
@@ -378,8 +380,8 @@ class TMDBServiceImpl {
     };
   }
 
-  async getAllGenres(): Promise<{ movie: GenreItem[]; tv: GenreItem[]; unified: GenreItem[] }> {
-    const [movie, tv] = await Promise.all([this.getGenres('movie'), this.getGenres('tv')]);
+  async getAllGenres(locale?: string): Promise<{ movie: GenreItem[]; tv: GenreItem[]; unified: GenreItem[] }> {
+    const [movie, tv] = await Promise.all([this.getGenres('movie', locale), this.getGenres('tv', locale)]);
     return {
       movie,
       tv,
@@ -395,6 +397,7 @@ class TMDBServiceImpl {
     yearTo?: number | null;
     minRating?: number | null;
     language?: string | null;
+    locale?: string;
     country?: string | null;
     watchProvider?: number | null;
     sortBy?: CatalogSortBy;
@@ -415,7 +418,7 @@ class TMDBServiceImpl {
 
     await this.ensureImageConfig();
     if (params.query && params.query.trim().length > 0) {
-      return this.search(params.query.trim(), params.mediaType, page, params.year ?? null);
+      return this.search(params.query.trim(), params.mediaType, page, params.year ?? null, params.locale);
     }
 
     const todayIso = new Date().toISOString().slice(0, 10);
@@ -442,6 +445,7 @@ class TMDBServiceImpl {
         with_genres: mappedGenreId,
         'vote_average.gte': params.minRating ?? undefined,
         'vote_count.gte': sortKey === 'rating' ? 20 : undefined,
+        language: params.locale,
         with_original_language: params.language && params.language !== 'all' ? params.language : undefined,
         with_origin_country: params.country && params.country !== 'all' ? params.country : undefined,
       };
@@ -540,7 +544,8 @@ class TMDBServiceImpl {
     query: string,
     mediaType: 'all' | 'movie' | 'tv' = 'all',
     page = 1,
-    year?: number | null
+    year?: number | null,
+    locale?: string
   ): Promise<PaginatedCatalogResponse> {
     await SystemSettingsService.ensureHydrated();
     if (!this.isConfigured()) {
