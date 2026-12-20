@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { translateInline } from '../../i18n';
 import {
   Activity,
   AlertTriangle,
@@ -34,6 +36,9 @@ export function AdminDiagnosticsTab({
   onClearCache,
   onSyncCatalog,
 }: AdminDiagnosticsTabProps) {
+  const { activeProfile, profile } = useAuth();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
+  const tx = (pt: string, en: string, es: string = pt) => translateInline(locale, pt, en, es);
   const [logFilter, setLogFilter] = useState<'all' | 'info' | 'warn' | 'error'>('all');
 
   const filteredLogs = logs.filter((log) =>
@@ -75,7 +80,7 @@ export function AdminDiagnosticsTab({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
               <Layers className="w-4 h-4 text-sky-400" />
-              Status das Integrações do Servidor
+              {tx('Status das Integrações do Servidor', 'Server Integration Status', 'Estado de las integraciones del servidor')}
             </h2>
             <div className="flex flex-wrap gap-2">
               <button
@@ -84,7 +89,7 @@ export function AdminDiagnosticsTab({
                 className="h-9 px-3.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <RefreshCw className="w-3.5 h-3.5 text-sky-400" />
-                Sincronizar Catálogo
+                {tx('Sincronizar Catálogo', 'Sync Catalog', 'Sincronizar catálogo')}
               </button>
               <button
                 type="button"
@@ -170,10 +175,10 @@ export function AdminDiagnosticsTab({
           <div>
             <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
               <Activity className="w-4 h-4 text-sky-400" />
-              Diagnósticos em Tempo Real
+              {tx('Diagnósticos em Tempo Real', 'Live Diagnostics', 'Diagnósticos en tiempo real')}
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              Execute testes ao vivo no servidor para validar conectividade e latência.
+              {tx('Execute testes ao vivo no servidor para validar conectividade e latência.', 'Run live server tests to validate connectivity and latency.', 'Ejecuta pruebas en vivo del servidor para validar conectividad y latencia.')}
             </p>
           </div>
           <button
@@ -182,7 +187,7 @@ export function AdminDiagnosticsTab({
             disabled={testingTarget !== null}
             className="h-9 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
           >
-            {testingTarget ? 'Testando...' : 'Executar Todos os Testes'}
+            {testingTarget ? tx('Testando...', 'Testing...', 'Probando...') : tx('Executar Todos os Testes', 'Run All Tests', 'Ejecutar todas las pruebas')}
           </button>
         </div>
 
@@ -231,7 +236,7 @@ export function AdminDiagnosticsTab({
                   disabled={isRunning}
                   className="h-9 px-3 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 cursor-pointer disabled:opacity-60 whitespace-nowrap"
                 >
-                  {isRunning ? 'Testando...' : 'Testar Agora'}
+                  {isRunning ? tx('Testando...', 'Testing...', 'Probando...') : tx('Testar Agora', 'Test Now', 'Probar ahora')}
                 </button>
               </div>
             );
@@ -259,7 +264,7 @@ export function AdminDiagnosticsTab({
                 }`}
                 style={logFilter === lvl ? { backgroundColor: 'var(--ms-accent)' } : undefined}
               >
-                {lvl === 'all' ? 'Todos' : lvl}
+                {lvl === 'all' ? tx('Todos', 'All', 'Todos') : lvl}
               </button>
             ))}
           </div>
