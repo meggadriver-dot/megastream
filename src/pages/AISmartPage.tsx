@@ -7,18 +7,33 @@ import { apiRequest } from '../services/apiClient';
 import { useAuth } from '../contexts/AuthContext';
 import { translateInline } from '../i18n';
 
-const SAMPLE_PROMPTS = [
-  'Quero um filme de ação com muita adrenalina e uma história surpreendente.',
-  'Séries de ficção científica envolventes para maratonar no fim de semana.',
-  'Sugira títulos baseados nos meus favoritos e no meu histórico recente.',
-  'Filmes com fotografia épica e nota acima de 8.0 no TMDB.',
-];
+const SAMPLE_PROMPTS: Record<'pt-BR' | 'en-US' | 'es-ES', string[]> = {
+  'pt-BR': [
+    'Quero um filme de ação com muita adrenalina e uma história surpreendente.',
+    'Séries de ficção científica envolventes para maratonar no fim de semana.',
+    'Sugira títulos baseados nos meus favoritos e no meu histórico recente.',
+    'Filmes com fotografia épica e nota acima de 8.0 no TMDB.',
+  ],
+  'en-US': [
+    'Find an intense action movie with a surprising story.',
+    'Suggest engaging science-fiction series for a weekend binge.',
+    'Recommend titles based on my favorites and recent watch history.',
+    'Find visually epic movies rated above 8.0 on TMDB.',
+  ],
+  'es-ES': [
+    'Quiero una película de acción intensa con una historia sorprendente.',
+    'Series de ciencia ficción interesantes para ver el fin de semana.',
+    'Sugiere títulos basados en mis favoritos y mi historial reciente.',
+    'Películas con fotografía épica y una puntuación superior a 8.0 en TMDB.',
+  ],
+};
 
 export function AISmartPage() {
   const { runtimeSettings } = useSiteConfig();
   const { profile, activeProfile } = useAuth();
   const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
   const tx = (pt: string, en: string, es: string = pt) => translateInline(locale, pt, en, es);
+  const samplePrompts = SAMPLE_PROMPTS[locale.startsWith('en') ? 'en-US' : locale.startsWith('es') ? 'es-ES' : 'pt-BR'];
   const [prompt, setPrompt] = useState('');
   const [mediaType, setMediaType] = useState<'all' | 'movie' | 'tv'>('all');
   const [loading, setLoading] = useState(false);
@@ -37,7 +52,7 @@ export function AISmartPage() {
       });
       setResult(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '{tx('Falha ao consultar IA Inteligente.', 'Could not reach Smart AI.', 'No se pudo consultar la IA inteligente.')}');
+      setError(err instanceof Error ? err.message : tx('Falha ao consultar IA Inteligente.', 'Could not reach Smart AI.', 'No se pudo consultar la IA inteligente.'));
     } finally {
       setLoading(false);
     }
@@ -119,7 +134,7 @@ export function AISmartPage() {
         <div className="space-y-2">
           <p className="text-xs font-medium text-slate-400">{tx('Sugestões rápidas:', 'Quick suggestions:', 'Sugerencias rápidas:')}</p>
           <div className="flex flex-wrap gap-2">
-            {SAMPLE_PROMPTS.map((sample) => (
+            {samplePrompts.map((sample) => (
               <button
                 key={sample}
                 type="button"
