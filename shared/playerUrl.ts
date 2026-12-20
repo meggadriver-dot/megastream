@@ -249,7 +249,7 @@ export function getCustomSourceLangMeta(lang?: string | null): CustomSourceLangM
   const extended = EXTENDED_LANG_META[normalized];
   if (extended) {
     return {
-      value: 'auto',
+      value: extended.langCode as CustomVideoSourceLang,
       label: extended.label,
       shortTag: extended.shortTag,
       langCode: extended.langCode,
