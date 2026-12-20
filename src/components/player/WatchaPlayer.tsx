@@ -83,6 +83,7 @@ interface WatchaPlayerProps {
   preferredLang?: 'pt' | 'en';
   preferredAudioLanguage?: string;
   preferredSubtitleLanguage?: string;
+  originalLanguage?: string;
   defaultAspectMode?: AspectMode;
   autoEnableSubtitles?: boolean;
   defaultSubtitleSize?: SubtitleSize;
@@ -145,6 +146,7 @@ export function WatchaPlayer({
   preferredLang = 'pt',
   preferredAudioLanguage = 'auto',
   preferredSubtitleLanguage = 'auto',
+  originalLanguage,
   defaultAspectMode = 'contain',
   autoEnableSubtitles = false,
   defaultSubtitleSize = 'md',
@@ -211,8 +213,10 @@ export function WatchaPlayer({
 
   // Active stream source (switchable via Idioma or automatic runtime failover)
   const [selectedAudioId, setSelectedAudioId] = useState<string>(() => {
-    const wanted = normalizeMediaLanguage(preferredAudioLanguage);
-    const preferred = wanted && wanted !== 'auto' && wanted !== 'original'
+    const wanted = preferredAudioLanguage === 'original'
+      ? normalizeMediaLanguage(originalLanguage)
+      : normalizeMediaLanguage(preferredAudioLanguage);
+    const preferred = wanted && wanted !== 'auto'
       ? audioOptions.find((option) => normalizeMediaLanguage(option.lang) === wanted)
       : undefined;
     return preferred?.id || audioOptions[0]?.id || 'default';
@@ -424,13 +428,15 @@ export function WatchaPlayer({
     failedStreamUrlsRef.current.clear();
     lastFailedUrlTriggeredRef.current = null;
     setActiveBackupStream(null);
-    const wantedAudio = normalizeMediaLanguage(preferredAudioLanguage);
-    const preferredAudio = wantedAudio && wantedAudio !== 'auto' && wantedAudio !== 'original'
+    const wantedAudio = preferredAudioLanguage === 'original'
+      ? normalizeMediaLanguage(originalLanguage)
+      : normalizeMediaLanguage(preferredAudioLanguage);
+    const preferredAudio = wantedAudio && wantedAudio !== 'auto'
       ? audioOptions.find((option) => normalizeMediaLanguage(option.lang) === wantedAudio)
       : undefined;
     setSelectedAudioId(preferredAudio?.id || audioOptions[0]?.id || 'default');
     setIsEnded(false);
-  }, [streamUrl, audioOptions, preferredAudioLanguage]);
+  }, [streamUrl, audioOptions, preferredAudioLanguage, originalLanguage]);
 
   const scheduleHideControls = useCallback(() => {
     if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
