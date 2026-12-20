@@ -580,6 +580,7 @@ export function PlayerPage() {
                     preferredLang={effectiveBranding.preferredLang}
                     preferredAudioLanguage={activeProfile?.preferredAudioLanguage || 'pt'}
                     preferredSubtitleLanguage={activeProfile?.preferredSubtitleLanguage || 'pt'}
+                    originalLanguage={detail?.originalLanguage}
                     defaultAspectMode={effectiveBranding.defaultAspectMode}
                     autoEnableSubtitles={effectiveBranding.autoEnableSubtitles}
                     defaultSubtitleSize={effectiveBranding.defaultSubtitleSize}
