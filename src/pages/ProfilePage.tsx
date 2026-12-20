@@ -18,6 +18,8 @@ import { useAuth } from '../contexts/AuthContext';
 export function ProfilePage() {
   const { firebaseUser, profile, activeProfile, openProfileGate, favorites, history, logout } = useAuth();
   const navigate = useNavigate();
+  const locale = (activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR').toLowerCase();
+  const tx = (pt: string, en: string, es: string = pt) => locale.startsWith('en') ? en : locale.startsWith('es') ? es : pt;
 
   const handleLogout = async () => {
     await logout();
@@ -36,10 +38,10 @@ export function ProfilePage() {
           </div>
           <div className="space-y-2">
             <h1 className="font-display text-2xl font-extrabold text-white">
-              Área do Usuário MegaStream
+              {tx('Área do Usuário MegaStream', 'MegaStream User Area', 'Área de usuario de MegaStream')}
             </h1>
             <p className="text-sm text-slate-300">
-              Entre com sua conta para sincronizar seus perfis, Minha Lista, Histórico de Reprodução, Planos e Configurações na nuvem.
+              {tx('Entre com sua conta para sincronizar seus perfis, Minha Lista, Histórico de Reprodução, Planos e Configurações na nuvem.', 'Sign in to sync your profiles, My List, watch history, plans, and settings to the cloud.', 'Inicia sesión para sincronizar tus perfiles, Mi Lista, historial, planes y ajustes en la nube.')}
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-3">
@@ -49,13 +51,13 @@ export function ProfilePage() {
               style={{ backgroundColor: 'var(--ms-accent)' }}
             >
               <LogIn className="w-4 h-4" />
-              Entrar na Conta
+              {tx('Entrar na Conta', 'Sign In', 'Iniciar sesión')}
             </Link>
             <Link
               to="/register"
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold text-white ms-glass hover:bg-white/10"
             >
-              Criar Conta
+              {tx('Criar Conta', 'Create Account', 'Crear cuenta')}
             </Link>
           </div>
         </div>
@@ -64,35 +66,35 @@ export function ProfilePage() {
   }
 
   const planNames: Record<string, string> = {
-    free: 'Plano Gratuito',
-    monthly: 'Plano Mensal',
-    quarterly: 'Plano Trimestral',
-    annual: 'Plano Anual Premium',
+    free: tx('Plano Gratuito', 'Free Plan', 'Plan gratuito'),
+    monthly: tx('Plano Mensal', 'Monthly Plan', 'Plan mensual'),
+    quarterly: tx('Plano Trimestral', 'Quarterly Plan', 'Plan trimestral'),
+    annual: tx('Plano Anual Premium', 'Annual Premium Plan', 'Plan anual prémium'),
   };
 
   const links = [
     {
       to: '/plans',
-      label: 'Minha Conta e Assinatura',
+      label: tx('Minha Conta e Assinatura', 'My Account and Subscription', 'Mi cuenta y suscripción'),
       sub: planNames[profile?.plan ?? 'free'],
       icon: Crown,
     },
     {
       to: '/favorites',
       label: 'Minha Lista',
-      sub: `${favorites.length} títulos salvos`,
+      sub: `${favorites.length} ${tx('títulos salvos', 'saved titles', 'títulos guardados')}`,
       icon: Bookmark,
     },
     {
       to: '/history',
-      label: 'Histórico e Continuar Assistindo',
-      sub: `${history.length} reproduções recentes`,
+      label: tx('Histórico e Continuar Assistindo', 'History and Continue Watching', 'Historial y seguir viendo'),
+      sub: `${history.length} ${tx('reproduções recentes', 'recent plays', 'reproducciones recientes')}`,
       icon: History,
     },
     {
       to: '/settings',
-      label: 'Configurações e Temas',
-      sub: 'Aparência, idioma, qualidade e segurança',
+      label: tx('Configurações e Temas', 'Settings and Themes', 'Ajustes y temas'),
+      sub: tx('Aparência, idioma, qualidade e segurança', 'Appearance, language, quality, and security', 'Apariencia, idioma, calidad y seguridad'),
       icon: Settings,
     },
   ];
@@ -123,8 +125,8 @@ export function ProfilePage() {
           <p className="text-sm text-slate-400">{firebaseUser.email}</p>
           <p className="text-xs font-semibold text-sky-300 pt-1">
             {planNames[profile?.plan ?? 'free']}
-            {activeProfile ? ` · Perfil ativo: ${activeProfile.name}` : ''}
-            {profile?.role === 'admin' ? ' · Administrador' : ''}
+            {activeProfile ? ` · ${tx('Perfil ativo', 'Active profile', 'Perfil activo')}: ${activeProfile.name}` : ''}
+            {profile?.role === 'admin' ? ` · ${tx('Administrador', 'Administrator', 'Administrador')}` : ''}
           </p>
         </div>
 
@@ -135,7 +137,7 @@ export function ProfilePage() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 border border-white/15 text-sm font-semibold text-white hover:bg-white/15 cursor-pointer"
           >
             <Users className="w-4 h-4 text-sky-300" />
-            Trocar Perfil
+            {tx('Trocar Perfil', 'Switch Profile', 'Cambiar perfil')}
           </button>
           <button
             type="button"
@@ -143,7 +145,7 @@ export function ProfilePage() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/15 border border-red-500/30 text-sm font-semibold text-red-200 hover:bg-red-500/25 cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
-            Sair
+            {tx('Sair', 'Sign Out', 'Cerrar sesión')}
           </button>
         </div>
       </section>
@@ -181,8 +183,8 @@ export function ProfilePage() {
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-sm font-semibold text-white">Painel Administrativo</p>
-                <p className="text-xs text-slate-400">Usuários, catálogo, canais, logs e integrações</p>
+                <p className="text-sm font-semibold text-white">{tx('Painel Administrativo', 'Admin Dashboard', 'Panel de administración')}</p>
+                <p className="text-xs text-slate-400">{tx('Usuários, catálogo, canais, logs e integrações', 'Users, catalog, channels, logs, and integrations', 'Usuarios, catálogo, canales, registros e integraciones')}</p>
               </div>
             </div>
             <ChevronRight className="w-5 h-5 text-slate-500" />
@@ -193,9 +195,9 @@ export function ProfilePage() {
       {history.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-bold text-white">Continuar Assistindo</h2>
+            <h2 className="font-display text-lg font-bold text-white">{tx("Continuar Assistindo", "Continue Watching", "Seguir viendo")}</h2>
             <Link to="/history" className="text-xs text-sky-400 hover:underline">
-              Ver histórico completo
+              {tx('Ver histórico completo', 'View full history', 'Ver historial completo')}
             </Link>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -211,7 +213,7 @@ export function ProfilePage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white truncate">{h.title}</p>
                   <p className="text-xs text-slate-400 font-mono-tabular">
-                    Progresso: {Math.round(h.progressPercent)}%
+                    {tx('Progresso', 'Progress', 'Progreso')}: {Math.round(h.progressPercent)}%
                   </p>
                 </div>
               </Link>
