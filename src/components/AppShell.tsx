@@ -81,7 +81,7 @@ export function AppShell({ children, hideChrome = false }: AppShellProps) {
     let active = true;
     setSearchLoading(true);
     const timer = setTimeout(() => {
-      apiRequest<PaginatedCatalogResponse>(`/api/search?q=${encodeURIComponent(q)}&type=all&page=1`)
+      apiRequest<PaginatedCatalogResponse>(`/api/search?q=${encodeURIComponent(q)}&type=all&page=1&locale=${encodeURIComponent(locale)}`)
         .then((res) => {
           if (!active) return;
           setSearchResults((res.items ?? []).slice(0, 8));
@@ -101,7 +101,7 @@ export function AppShell({ children, hideChrome = false }: AppShellProps) {
       active = false;
       clearTimeout(timer);
     };
-  }, [searchTerm]);
+  }, [searchTerm, locale]);
 
   if (hideChrome) {
     return <main className="min-h-screen w-full">{children}</main>;
