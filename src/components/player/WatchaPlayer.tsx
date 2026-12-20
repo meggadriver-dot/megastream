@@ -654,6 +654,9 @@ export function WatchaPlayer({
     video.addEventListener('playing', onPlayableFrame);
 
     if (activeStream.streamKind === 'hls') {
+      // The effect is recreated when profile audio preferences change.
+      // Reset this guard so the new preference is applied to the same HLS URL.
+      preferredHlsAudioAppliedRef.current = null;
       if (Hls.isSupported()) {
         let networkRetries = 0;
         let mediaRetries = 0;
