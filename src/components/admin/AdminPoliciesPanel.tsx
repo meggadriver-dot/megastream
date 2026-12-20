@@ -1,4 +1,6 @@
 import React from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { translateInline } from '../../i18n';
 import { Lock } from 'lucide-react';
 import type { PlanId, SystemSettings } from '../../../shared/types';
 
@@ -15,6 +17,9 @@ export function AdminPoliciesPanel({
   saving,
   onSave,
 }: AdminPoliciesPanelProps) {
+  const { activeProfile, profile } = useAuth();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
+  const tx = (pt: string, en: string, es: string = pt) => translateInline(locale, pt, en, es);
   return (
     <form
       onSubmit={onSave}
@@ -23,10 +28,10 @@ export function AdminPoliciesPanel({
       <div>
         <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
           <Lock className="w-4 h-4 text-sky-400" />
-          Políticas de Acesso, Cadastro & Limite de Perfis
+          {tx('Políticas de Acesso, Cadastro & Limite de Perfis', 'Access, Registration & Profile Limit Policies', 'Políticas de acceso, registro y límite de perfiles')}
         </h2>
         <p className="text-xs text-slate-400 mt-1">
-          Regras aplicadas em tempo real ao fluxo de login, cadastro, reprodução e criação de perfis.
+          {tx('Regras aplicadas em tempo real ao fluxo de login, cadastro, reprodução e criação de perfis.', 'Rules applied in real time to login, registration, playback, and profile creation.', 'Reglas aplicadas en tiempo real al inicio de sesión, registro, reproducción y creación de perfiles.')}
         </p>
       </div>
 
@@ -35,7 +40,7 @@ export function AdminPoliciesPanel({
           <div>
             <p className="text-xs font-bold text-white">Permitir Novos Cadastros</p>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Habilita ou bloqueia a criação de novas contas na página de registro.
+              {tx('Habilita ou bloqueia a criação de novas contas na página de registro.', 'Allow or block new account creation on the registration page.', 'Permite o bloquea la creación de nuevas cuentas en la página de registro.')}
             </p>
           </div>
           <input
@@ -50,7 +55,7 @@ export function AdminPoliciesPanel({
           <div>
             <p className="text-xs font-bold text-white">Exigir Login no Player</p>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Quando ativo, exige usuário autenticado para reproduzir filmes ou séries.
+              {tx('Quando ativo, exige usuário autenticado para reproduzir filmes ou séries.', 'When enabled, requires an authenticated user to play movies or series.', 'Cuando está activado, requiere un usuario autenticado para reproducir películas o series.')}
             </p>
           </div>
           <input
@@ -129,7 +134,7 @@ export function AdminPoliciesPanel({
           className="h-10 px-5 rounded-xl text-sm font-semibold text-white cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
           style={{ backgroundColor: 'var(--ms-accent)' }}
         >
-          {saving ? 'Salvando...' : 'Salvar Políticas de Acesso'}
+          {saving ? tx('Salvando...', 'Saving...', 'Guardando...') : tx('Salvar Políticas de Acesso', 'Save Access Policies', 'Guardar políticas de acceso')}
         </button>
       </div>
     </form>
