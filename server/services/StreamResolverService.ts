@@ -971,7 +971,6 @@ class StreamResolverServiceImpl {
       if (combined.length > 0 || controller.signal.aborted) return combined;
 
       const ccRes = await this.extractVidSrcBuzzFromEmbedUrl(videmCcUrl, {
-        langHint: 'en',
         signal: controller.signal,
       });
       if (ccRes.length > 0 || controller.signal.aborted) return ccRes;
@@ -981,7 +980,6 @@ class StreamResolverServiceImpl {
         const imdbResults = await Promise.all(
           imdbMirrors.slice(0, 2).map((u) =>
             this.extractVidSrcBuzzFromEmbedUrl(u, {
-              langHint: 'en',
               signal: controller.signal,
             })
           )
