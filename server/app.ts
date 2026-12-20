@@ -141,9 +141,11 @@ export function createApiApp(): Express {
     }
   });
 
-  app.get('/api/genres', async (_req, res, next) => {
+  app.get('/api/genres', async (req, res, next) => {
     try {
-      const genres = await TMDBService.getAllGenres();
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const genres = await TMDBService.getAllGenres(locale);
       res.json({ ...genres, providers: TMDB_BR_WATCH_PROVIDERS });
     } catch (err) {
       next(err);
@@ -161,6 +163,8 @@ export function createApiApp(): Express {
       const minRating = req.query.minRating ? Number(req.query.minRating) : null;
       const watchProvider = req.query.provider ? Number(req.query.provider) : null;
       const language = typeof req.query.language === 'string' ? req.query.language : 'all';
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
       const country = typeof req.query.country === 'string' ? req.query.country : 'all';
       const rawSort = typeof req.query.sortBy === 'string' ? req.query.sortBy : 'popularity';
       const validSorts: readonly CatalogSortBy[] = [
@@ -186,6 +190,7 @@ export function createApiApp(): Express {
         minRating: Number.isFinite(minRating) ? minRating : null,
         watchProvider: Number.isFinite(watchProvider) ? watchProvider : null,
         language,
+        locale,
         country,
         sortBy,
         query,
