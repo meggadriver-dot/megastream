@@ -16,6 +16,7 @@ import type { MediaDetail, MediaType, SeasonDetail } from '../../shared/types';
 import { MediaRow } from '../components/MediaRow';
 import { useAuth } from '../contexts/AuthContext';
 import { apiRequest } from '../services/apiClient';
+import { useAuth } from '../contexts/AuthContext';
 
 interface DetailsPageProps {
   mediaType: MediaType;
@@ -23,7 +24,8 @@ interface DetailsPageProps {
 
 export function DetailsPage({ mediaType }: DetailsPageProps) {
   const { id } = useParams<{ id: string }>();
-  const { isFavorite, toggleFavorite } = useAuth();
+  const { isFavorite, toggleFavorite, activeProfile, profile } = useAuth();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
   const [detail, setDetail] = useState<MediaDetail | null>(null);
   const [selectedSeason, setSelectedSeason] = useState<number>(1);
   const [seasonDetail, setSeasonDetail] = useState<SeasonDetail | null>(null);
@@ -38,7 +40,7 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
     let active = true;
     setLoading(true);
     const endpoint = mediaType === 'tv' ? `/api/series/${id}` : `/api/movies/${id}`;
-    apiRequest<MediaDetail>(endpoint)
+    apiRequest<MediaDetail>(`${endpoint}?locale=${encodeURIComponent(locale)}`)
       .then((res) => {
         if (!active) return;
         setDetail(res);
@@ -56,13 +58,13 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
     return () => {
       active = false;
     };
-  }, [id, mediaType]);
+  }, [id, mediaType, locale]);
 
   useEffect(() => {
     if (mediaType !== 'tv' || !id) return;
     let active = true;
     setLoadingSeason(true);
-    apiRequest<SeasonDetail>(`/api/series/${id}/seasons?season=${selectedSeason}`)
+    apiRequest<SeasonDetail>(`/api/series/${id}/seasons?season=${selectedSeason}&locale=${encodeURIComponent(locale)}`)
       .then((res) => {
         if (active) setSeasonDetail(res);
       })
@@ -75,7 +77,7 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
     return () => {
       active = false;
     };
-  }, [id, mediaType, selectedSeason]);
+  }, [id, mediaType, selectedSeason, locale]);
 
   if (loading) {
     return (
