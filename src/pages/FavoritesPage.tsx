@@ -101,7 +101,7 @@ export function FavoritesPage() {
                   className="w-full py-2 rounded-xl ms-glass text-xs font-medium text-red-300 hover:bg-red-500/15 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  Remover
+                  {tx('Remover', 'Remove', 'Eliminar')}
                 </button>
               </div>
             );
