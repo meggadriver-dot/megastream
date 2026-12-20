@@ -5495,7 +5495,8 @@ class StreamResolverServiceImpl {
 
         const extractedRes = await this.extractFromConfiguredUrl(stage.url, {
           langHint: preferredLang,
-          hasExplicitLang: true,
+          // Viewer preference controls ordering, not the language metadata reported by a provider.
+          hasExplicitLang: false,
           sourceName: stage.label,
           isCustomSource: stage.isCustomConfigured,
           allowIframeFallback: stage.sourceId === 'custom_template',
