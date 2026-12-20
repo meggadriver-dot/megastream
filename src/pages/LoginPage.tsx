@@ -39,7 +39,7 @@ export function LoginPage() {
           tx('Login por e-mail/senha ainda não está habilitado no Firebase Console deste projeto. Use "Entrar com Google" ou habilite o provedor E-mail/Senha em Authentication > Sign-in method.', 'Email/password sign-in is not enabled in this project’s Firebase Console. Use “Sign in with Google” or enable the Email/Password provider under Authentication > Sign-in method.', 'El inicio de sesión con correo y contraseña no está habilitado en Firebase Console. Usa “Iniciar sesión con Google” o habilita el proveedor Correo/Contraseña en Authentication > Sign-in method.')
         );
       } else {
-        setError(tx('Não foi possível entrar. Verifique e-mail e senha {tx('ou entre com', 'or sign in with', 'o inicia sesión con')} Google.', 'Could not sign in. Check your email and password or use Google.', 'No se pudo iniciar sesión. Comprueba tu correo y contraseña o usa Google.'));
+        setError(tx('Não foi possível entrar. Verifique e-mail e senha ou entre com Google.', 'Could not sign in. Check your email and password or use Google.', 'No se pudo iniciar sesión. Comprueba tu correo y contraseña o usa Google.'));
       }
     } finally {
       setLoading(false);
