@@ -411,17 +411,18 @@ export function WatchaPlayer({
     }
   }, [defaultSubtitleSize, defaultSubtitleColor, defaultSubtitleBg]);
 
-  // Auto-enable subtitles in preferred language when configured by Admin
+  // Apply the profile's subtitle preference once per stream + preference pair.
   useEffect(() => {
+    const preferenceKey = streamUrl + ':' + preferredSubtitleLanguage;
     if (
       (!autoEnableSubtitles && (!preferredSubtitleLanguage || preferredSubtitleLanguage === 'auto')) ||
       allSubtitles.length === 0 ||
-      autoSubAppliedForUrlRef.current === streamUrl ||
+      autoSubAppliedForUrlRef.current === preferenceKey ||
       userToggledSubRef.current === streamUrl
     ) {
       return;
     }
-    autoSubAppliedForUrlRef.current = streamUrl;
+    autoSubAppliedForUrlRef.current = preferenceKey;
     const wanted = normalizeMediaLanguage(preferredSubtitleLanguage);
     if (wanted === 'off') {
       setSelectedSubtitleId('off');
