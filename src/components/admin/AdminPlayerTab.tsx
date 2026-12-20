@@ -584,22 +584,22 @@ export function AdminPlayerTab({
                 {
                   id: 'myembed',
                   title: 'MyEmbed / EmbedMovies → WatchaPlayer',
-                  desc: 'Prioriza sua base MyEmbed e extrai direto para o WatchaPlayer, com failover automático para as demais fontes limpas.',
+                  desc: tx('Prioriza sua base MyEmbed e extrai direto para o WatchaPlayer, com failover automático para as demais fontes limpas.', 'Prioritizes your MyEmbed source and resolves playback in WatchaPlayer, with automatic fallback to other available sources.', 'Prioriza tu fuente MyEmbed y resuelve la reproducción en WatchaPlayer, con respaldo automático a otras fuentes disponibles.'),
                 },
                 {
                   id: 'watchaflix',
                   title: 'WatchaFlix API → WatchaPlayer',
-                  desc: 'Prioriza o endpoint WatchaFlix configurado, extraindo direto para o WatchaPlayer com failover automático sem Cloudflare.',
+                  desc: tx('Prioriza o endpoint WatchaFlix configurado, extraindo direto para o WatchaPlayer com failover automático.', 'Prioritizes the configured WatchaFlix endpoint and resolves playback in WatchaPlayer with automatic fallback.', 'Prioriza el endpoint WatchaFlix configurado y resuelve la reproducción en WatchaPlayer con respaldo automático.'),
                 },
                 {
                   id: 'megaembed',
                   title: 'MegaEmbed → WatchaPlayer',
-                  desc: 'Prioriza domínios MegaEmbed configurados com extração direta e fallback automático no WatchaPlayer.',
+                  desc: tx('Prioriza domínios MegaEmbed configurados com extração direta e fallback automático no WatchaPlayer.', 'Prioritizes configured MegaEmbed domains with direct resolution and automatic WatchaPlayer fallback.', 'Prioriza los dominios MegaEmbed configurados con resolución directa y respaldo automático en WatchaPlayer.'),
                 },
                 {
                   id: 'custom_template',
                   title: 'Template Customizado / Nova API → WatchaPlayer',
-                  desc: 'Qualquer nova API, embed ou stream direto (.m3u8/.mp4) com {tmdbId}, {imdbId}, {season}, {episode} tocado no WatchaPlayer com failover automático.',
+                  desc: tx('Qualquer nova API, embed ou stream direto (.m3u8/.mp4) com {tmdbId}, {imdbId}, {season}, {episode} tocado no WatchaPlayer com failover automático.', 'Play any configured API, embed, or direct stream (.m3u8/.mp4) using {tmdbId}, {imdbId}, {season}, and {episode} in WatchaPlayer with automatic fallback.', 'Reproduce cualquier API, embed o stream directo (.m3u8/.mp4) configurado con {tmdbId}, {imdbId}, {season} y {episode} en WatchaPlayer con respaldo automático.') ,
                 },
               ] as Array<{ id: PlayerSourceMode; title: string; desc: string }>
             ).map((mode) => {
@@ -952,7 +952,7 @@ export function AdminPlayerTab({
               className="h-8 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-xs font-semibold text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
-              {tx('Importar Recomendadas', 'Import Recommended', 'Importar recomendadas')}
+              {tx('{tx('Importar Recomendadas', 'Import Recommended', 'Importar recomendadas')}', 'Import Recommended', 'Importar recomendadas')}
             </button>
             <button
               type="button"
@@ -975,7 +975,7 @@ export function AdminPlayerTab({
             <div>
               <p className="text-xs font-bold text-white flex items-center gap-1.5">
                 <Wifi className="w-3.5 h-3.5 text-sky-400" />
-                {tx('Descoberta Automática de APIs, Embeds & Listas .M3U', 'Automatic Discovery of APIs, Embeds & .M3U Playlists', 'Descubrimiento automático de APIs, embeds y listas .M3U')}
+                {tx('{tx('Descoberta Automática de APIs, Embeds & Listas .M3U', 'Automatic Discovery of APIs, Embeds & .M3U Playlists', 'Descubrimiento automático de APIs, embeds y listas .M3U')}', 'Automatic Discovery of APIs, Embeds & .M3U Playlists', 'Descubrimiento automático de APIs, embeds y listas .M3U')}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 {tx('Analisa as fontes cadastradas e importa playlists fornecidas por você. Não contorna autenticação, DRM ou proteções de acesso dos provedores.', 'Checks configured sources and imports playlists you provide. It does not bypass provider authentication, DRM, or access protections.', 'Comprueba las fuentes configuradas e importa las listas que proporciones. No elude la autenticación, DRM ni las protecciones de acceso de los proveedores.')}
