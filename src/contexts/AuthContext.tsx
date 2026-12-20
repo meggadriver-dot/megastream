@@ -870,6 +870,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       preferredTheme: sanitizeProfileTheme(input.preferredTheme, 'cinematografico'),
       preferredLanguage: input.preferredLanguage || 'pt-BR',
       preferredQuality: input.preferredQuality || '1080p',
+      preferredAudioLanguage: 'pt',
+      preferredSubtitleLanguage: 'pt',
       autoplayNext: Boolean(input.autoplayNext),
       createdAt: now,
       updatedAt: now,
