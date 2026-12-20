@@ -684,7 +684,7 @@ class StreamResolverServiceImpl {
       return {
         streamUrl: probe.finalUrl || rawStreamUrl,
         streamKind: probe.kind,
-        audioLabel: audioMatch?.[1]?.trim() || 'Dublado',
+        audioLabel: audioMatch?.[1]?.trim() || 'Idioma não informado',
         posterUrl: posterMatch?.[1]?.trim() || fallbackPoster,
         referer: probe.sendReferer ? finalUrl : '',
         origin: probe.sendReferer ? finalOrigin : '',
@@ -841,7 +841,7 @@ class StreamResolverServiceImpl {
           });
           if (!probe.ok) return null;
 
-          const srvLangRaw = (srv.lang || params.langHint || '').trim().toLowerCase();
+          const srvLangRaw = (srv.lang || '').trim().toLowerCase();
           let langCode = 'auto';
           let languageLabel = 'Idioma não informado';
           if (/^(?:pt|portugu)/i.test(srvLangRaw)) {
