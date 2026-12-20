@@ -276,7 +276,8 @@ export function WatchaPlayer({
   const [qualityLevels, setQualityLevels] = useState<Array<{ index: number; label: string }>>([]);
   const [currentQuality, setCurrentQuality] = useState<number>(-1);
   const [detectedHeight, setDetectedHeight] = useState<number>(0);
-  const [hlsAudioTracks, setHlsAudioTracks] = useState<Array<{ index: number; label: string }>>([]);
+  const [hlsAudioTracks, setHlsAudioTracks] = useState<Array<{ index: number; label: string; lang: string }>>([]);
+  const preferredHlsAudioAppliedRef = useRef<string | null>(null);
   const [currentHlsAudio, setCurrentHlsAudio] = useState<number>(0);
 
   // Subtitles state
@@ -555,6 +556,7 @@ export function WatchaPlayer({
     setCurrentQuality(-1);
     setDetectedHeight(0);
     setHlsAudioTracks([]);
+    preferredHlsAudioAppliedRef.current = null;
     candidateReadyRef.current = false;
     lastFailedUrlTriggeredRef.current = null;
     lastProgressSnapshotRef.current = { time: 0, updatedAt: Date.now() };
@@ -656,6 +658,20 @@ export function WatchaPlayer({
         hls.loadSource(activeStream.streamUrl);
         hls.attachMedia(video);
 
+        const applyPreferredHlsAudio = (tracks: typeof hls.audioTracks) => {
+          if (!tracks?.length || preferredHlsAudioAppliedRef.current === activeStream.streamUrl) return;
+          const wanted = preferredAudioLanguage === 'original'
+            ? normalizeMediaLanguage(originalLanguage)
+            : normalizeMediaLanguage(preferredAudioLanguage);
+          if (!wanted || wanted === 'auto') return;
+          const matchIndex = tracks.findIndex((track) => normalizeMediaLanguage(track.lang) === wanted);
+          if (matchIndex >= 0) {
+            hls.audioTrack = matchIndex;
+            setCurrentHlsAudio(matchIndex);
+            preferredHlsAudioAppliedRef.current = activeStream.streamUrl;
+          }
+        };
+
         hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
           networkRetries = 0;
           setIsBuffering(false);
@@ -675,8 +691,10 @@ export function WatchaPlayer({
               hls.audioTracks.map((tr, idx) => ({
                 index: idx,
                 label: tr.name || tr.lang || `Faixa ${idx + 1}`,
+                lang: tr.lang || '',
               }))
             );
+            applyPreferredHlsAudio(hls.audioTracks);
             setCurrentHlsAudio(hls.audioTrack);
           }
 
@@ -693,8 +711,10 @@ export function WatchaPlayer({
             (data.audioTracks || []).map((tr, idx) => ({
               index: idx,
               label: tr.name || tr.lang || `Faixa ${idx + 1}`,
+              lang: tr.lang || '',
             }))
           );
+          applyPreferredHlsAudio(data.audioTracks || []);
           setCurrentHlsAudio(hls.audioTrack);
         });
 
@@ -742,7 +762,7 @@ export function WatchaPlayer({
         video.load();
       }
     };
-  }, [activeStream.streamUrl, activeStream.streamKind, streamUrl, attemptAutoPlay]);
+  }, [activeStream.streamUrl, activeStream.streamKind, streamUrl, attemptAutoPlay, preferredAudioLanguage, originalLanguage]);
 
   // Fetch and parse active WebVTT cues cleanly whenever subtitle selection changes
   useEffect(() => {
