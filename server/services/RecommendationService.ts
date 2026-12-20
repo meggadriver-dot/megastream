@@ -102,7 +102,7 @@ class RecommendationServiceImpl {
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: JSON.stringify({
-          pedidoUsuario: userPrompt || 'Recomende os melhores títulos com base no meu perfil.',
+          pedidoUsuario: userPrompt || (locale === 'en-US' ? 'Recommend the best titles based on my profile.' : locale === 'es-ES' ? 'Recomienda los mejores títulos según mi perfil.' : 'Recomende os melhores títulos com base no meu perfil.'),
           tipoPreferido: params.preferredMediaType ?? 'all',
           favoritosUsuario: favTitles,
           historicoRecente: historyTitles,
@@ -117,26 +117,26 @@ class RecommendationServiceImpl {
             properties: {
               summary: {
                 type: Type.STRING,
-                description: 'Resumo curatorial em português explicando as recomendações.',
+                description: `A concise curated summary in ${languageName} explaining the recommendations.`,
               },
               strategyNote: {
                 type: Type.STRING,
-                description: 'Critérios usados (gênero, ritmo, histórico ou favoritos).',
+                description: `Criteria used (genre, pacing, watch history, or favorites), written in ${languageName}.`,
               },
               matchedTmdbIds: {
                 type: Type.ARRAY,
                 items: { type: Type.INTEGER },
-                description: 'Lista de tmdbId selecionados diretamente do catalogoDisponivel.',
+                description: 'TMDB IDs selected directly from the available catalog.',
               },
               searchQueries: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: 'Até 3 termos reais de busca para consultar o TMDB quando necessário.',
+                description: 'Up to three real search terms for TMDB when needed.',
               },
               genreKeywords: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: 'Sugestões de listas personalizadas ou gêneros compatíveis.',
+                description: 'Suggestions for personalized lists or matching genres.',
               },
             },
             required: ['summary', 'strategyNote', 'matchedTmdbIds', 'searchQueries'],
