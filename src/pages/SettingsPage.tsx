@@ -8,7 +8,7 @@ import { translate } from '../i18n';
 export function SettingsPage() {
   const { theme, setTheme, themes } = useTheme();
   const { profile, firebaseUser, activeProfile, updatePreferences, updatePlaybackPreferences } = useAuth();
-  const t = (key: Parameters<typeof translate>[1]) => translate(language, key);
+  const tr = (key: Parameters<typeof translate>[1]) => translate(language, key);
 
   const [language, setLanguage] = useState(profile?.preferredLanguage || 'pt-BR');
   const [quality, setQuality] = useState(profile?.preferredQuality || '1080p');
@@ -37,7 +37,7 @@ export function SettingsPage() {
     if (firebaseUser) {
       await updatePreferences({ preferredTheme: nextTheme });
     }
-    setSavedNotice(t('settings.themeApplied'));
+    setSavedNotice(tr('settings.themeApplied'));
     setTimeout(() => setSavedNotice(null), 2000);
   };
 
@@ -62,7 +62,7 @@ export function SettingsPage() {
       preferredAudioLanguage: audioLanguage,
       preferredSubtitleLanguage: subtitleLanguage,
     });
-    setSavedNotice(t('settings.saved'));
+    setSavedNotice(tr('settings.saved'));
     setTimeout(() => setSavedNotice(null), 2500);
   };
 
@@ -71,10 +71,10 @@ export function SettingsPage() {
       <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
-            Configurações
+            {tr('settings.title')}
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Personalize o tema visual, preferências de reprodução, privacidade e segurança.
+            {tr('settings.description')}
           </p>
         </div>
         {savedNotice && (
@@ -89,7 +89,7 @@ export function SettingsPage() {
         <div className="flex items-center gap-2.5">
           <Palette className="w-5 h-5 text-sky-400" />
           <h2 className="font-display text-lg font-bold text-white">
-            Aparência e Temas Exclusivos
+            {tr('settings.appearance')}
           </h2>
         </div>
 
@@ -127,14 +127,14 @@ export function SettingsPage() {
       <section className="ms-glass rounded-3xl p-6 space-y-5">
         <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
           <Sliders className="w-5 h-5 text-sky-400" />
-          Reprodução e Idioma
+          {tr('settings.playback')}
         </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="pref-lang" className="flex items-center gap-2 text-xs font-medium text-slate-300 mb-1.5">
               <Globe className="w-4 h-4 text-sky-400" />
-              Idioma da Interface e Catálogo
+              {tr('settings.interfaceLanguage')}
             </label>
             <select
               id="pref-lang"
@@ -150,20 +150,20 @@ export function SettingsPage() {
           </div>
 
           <div>
-            <label htmlFor="pref-audio-language" className="block text-xs font-medium text-slate-300 mb-1.5">{{t('settings.audioLanguage')}}</label>
+            <label htmlFor="pref-audio-language" className="block text-xs font-medium text-slate-300 mb-1.5">{tr('settings.audioLanguage')}</label>
             <select id="pref-audio-language" value={audioLanguage} onChange={(e) => setAudioLanguage(e.target.value)} className="w-full h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white" style={{ borderColor: 'var(--ms-border)' }}>
               <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="ru">Русский</option><option value="ar">العربية</option><option value="zh">中文</option><option value="nl">Nederlands</option><option value="pl">Polski</option><option value="tr">Türkçe</option><option value="original">Idioma original</option><option value="auto">Automático</option>
             </select>
           </div>
           <div>
-            <label htmlFor="pref-subtitle-language" className="block text-xs font-medium text-slate-300 mb-1.5">{{t('settings.subtitleLanguage')}}</label>
+            <label htmlFor="pref-subtitle-language" className="block text-xs font-medium text-slate-300 mb-1.5">{tr('settings.subtitleLanguage')}</label>
             <select id="pref-subtitle-language" value={subtitleLanguage} onChange={(e) => setSubtitleLanguage(e.target.value)} className="w-full h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white" style={{ borderColor: 'var(--ms-border)' }}>
               <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="ru">Русский</option><option value="ar">العربية</option><option value="zh">中文</option><option value="nl">Nederlands</option><option value="pl">Polski</option><option value="tr">Türkçe</option><option value="off">Desativadas</option><option value="auto">Automático</option>
             </select>
           </div>
           <div>
             <label htmlFor="pref-quality" className="block text-xs font-medium text-slate-300 mb-1.5">
-              Qualidade Preferencial
+              {tr('settings.quality')}
             </label>
             <select
               id="pref-quality"
@@ -184,8 +184,8 @@ export function SettingsPage() {
             <span className="flex items-center gap-3">
               <Bell className="w-4 h-4 text-sky-400" />
               <span>
-                <span className="block text-sm font-semibold text-white">{{t('settings.notifications')}}</span>
-                <span className="block text-xs text-slate-400">{{t('settings.notificationsDescription')}}</span>
+                <span className="block text-sm font-semibold text-white">{tr('settings.notifications')}</span>
+                <span className="block text-xs text-slate-400">{tr('settings.notificationsDescription')}</span>
               </span>
             </span>
             <input
@@ -200,8 +200,8 @@ export function SettingsPage() {
             <span className="flex items-center gap-3">
               <Shield className="w-4 h-4 text-sky-400" />
               <span>
-                <span className="block text-sm font-semibold text-white">{{t('settings.parental')}}</span>
-                <span className="block text-xs text-slate-400">{{t('settings.parentalDescription')}}</span>
+                <span className="block text-sm font-semibold text-white">{tr('settings.parental')}</span>
+                <span className="block text-xs text-slate-400">{tr('settings.parentalDescription')}</span>
               </span>
             </span>
             <input
@@ -220,7 +220,7 @@ export function SettingsPage() {
             className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer"
             style={{ backgroundColor: 'var(--ms-accent)' }}
           >
-            Salvar Preferências
+            {tr('settings.save')}
           </button>
         </div>
       </section>
@@ -229,10 +229,10 @@ export function SettingsPage() {
       <section className="ms-glass rounded-3xl p-6 space-y-2">
         <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
           <Lock className="w-5 h-5 text-sky-400" />
-          Privacidade e Segurança
+          {tr('settings.privacy')}
         </h2>
         <p className="text-sm text-slate-300">
-          Sua sessão é protegida com autenticação segura e tokens verificados no servidor. Todas as integrações e credenciais privadas permanecem isoladas exclusivamente no ambiente do servidor.
+          {tr('settings.privacyDescription')}
         </p>
       </section>
     </div>
