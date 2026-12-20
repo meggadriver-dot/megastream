@@ -4,16 +4,18 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 
 export function HistoryPage() {
-  const { history, removeFromHistory } = useAuth();
+  const { history, removeFromHistory, profile, activeProfile } = useAuth();
+  const locale = (activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR').toLowerCase();
+  const tx = (pt: string, en: string, es: string = pt) => locale.startsWith('en') ? en : locale.startsWith('es') ? es : pt;
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
-          Histórico de Reprodução
+          {tx('Histórico de Reprodução', 'Watch History', 'Historial de reproducción')}
         </h1>
         <p className="text-sm text-slate-400 mt-1">
-          Retome filmes e episódios exatamente de onde você parou.
+          {tx('Retome filmes e episódios exatamente de onde você parou.', 'Resume movies and episodes right where you left off.', 'Continúa películas y episodios justo donde los dejaste.')}
         </p>
       </div>
 
@@ -21,17 +23,17 @@ export function HistoryPage() {
         <div className="ms-glass rounded-3xl p-10 text-center space-y-4">
           <History className="w-10 h-10 text-sky-400 mx-auto" />
           <h2 className="font-display text-lg font-bold text-white">
-            Nenhuma reprodução registrada ainda
+            {tx('Nenhuma reprodução registrada ainda', 'No playback history yet', 'Todavía no hay reproducciones registradas')}
           </h2>
           <p className="text-sm text-slate-400">
-            Ao assistir qualquer filme ou série no MegaStream, seu histórico aparecerá aqui automaticamente.
+            {tx('Ao assistir qualquer filme ou série no MegaStream, seu histórico aparecerá aqui automaticamente.', 'When you watch a movie or series on MegaStream, it will appear here automatically.', 'Cuando veas una película o serie en MegaStream, aparecerá aquí automáticamente.')}
           </p>
           <Link
             to="/explore"
             className="inline-block px-5 py-2.5 rounded-xl text-sm font-semibold text-white"
             style={{ backgroundColor: 'var(--ms-accent)' }}
           >
-            Descobrir títulos
+            {tx('Descobrir títulos', 'Discover titles', 'Descubrir títulos')}
           </Link>
         </div>
       ) : (
@@ -105,7 +107,7 @@ export function HistoryPage() {
                     type="button"
                     onClick={() => void removeFromHistory(item.tmdbId, item.mediaType)}
                     aria-label={`Remover ${item.title} do histórico`}
-                    title="Remover do histórico"
+                    title={tx("Remover do histórico", "Remove from history", "Eliminar del historial")}
                     className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-slate-300 hover:text-white hover:bg-red-600/80 transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" aria-hidden="true" />
