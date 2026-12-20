@@ -245,11 +245,11 @@ class PlayerServiceImpl {
       if (embedPayload.embedUrl) {
         audioOptions.push({
           id: `embed_fb_${numericId}`,
-          label: 'Português / Original (Servidor Principal)',
-          lang: 'pt-br',
+          label: 'Idioma não informado · Servidor principal',
+          lang: 'auto',
           streamUrl: embedPayload.embedUrl,
           streamKind: embedPayload.streamKind ?? 'iframe',
-          languageLabel: 'Português / Original (Servidor Principal)',
+          languageLabel: 'Idioma não informado',
           isCustomSource: false,
         });
       }
