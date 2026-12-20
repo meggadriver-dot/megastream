@@ -2143,7 +2143,7 @@ export function WatchaPlayer({
               <div className="flex items-center justify-between px-1 pb-1.5 border-b border-white/10">
                 <span className="text-xs font-bold text-white flex items-center gap-1.5">
                   <SlidersHorizontal className="w-3.5 h-3.5" style={{ color: accentColor }} />
-                  Configurações do Player
+                  {tx('Configurações do Player', 'Player Settings', 'Ajustes del reproductor')}
                 </span>
                 <button
                   type="button"
@@ -2241,7 +2241,7 @@ export function WatchaPlayer({
                 className="w-full px-2 py-1.5 text-xs font-bold text-white flex items-center gap-1.5 border-b border-white/10 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
-                Qualidade de Vídeo
+                {tx('Qualidade de Vídeo', 'Video Quality', 'Calidad de vídeo')}
               </button>
               <button
                 type="button"
@@ -2255,8 +2255,8 @@ export function WatchaPlayer({
               >
                 <span>
                   {detectedHeight > 0
-                    ? `Automática (${detectedHeight}p · Recomendada)`
-                    : 'Automática (Recomendada)'}
+                    ? tx(`Automática (${detectedHeight}p · Recomendada)`, `Auto (${detectedHeight}p · Recommended)`, `Automática (${detectedHeight}p · recomendada)`)
+                    : tx('Automática (Recomendada)', 'Auto (Recommended)', 'Automática (recomendada)')}
                 </span>
                 {currentQuality === -1 && (
                   <Check className="w-3.5 h-3.5" style={{ color: accentColor }} />
@@ -2288,7 +2288,7 @@ export function WatchaPlayer({
                 activeStream.backupStreams.length > 0 && (
                   <div className="pt-2 border-t border-white/10 space-y-1">
                     <p className="text-[11px] text-slate-400 px-1">
-                      Opções de transmissão ({activeStream.languageLabel || activeStream.label})
+                      {tx('Opções de transmissão', 'Stream options', 'Opciones de transmisión')} ({activeStream.languageLabel || activeStream.label})
                     </p>
                     <button
                       type="button"
@@ -2329,7 +2329,7 @@ export function WatchaPlayer({
                               : 'text-slate-300 hover:bg-white/10'
                           }`}
                         >
-                          <span>Alternativa (#{bIdx + 2})</span>
+                          <span>{tx(`Alternativa (#{bIdx + 2})`, `Alternative (#{bIdx + 2})`, `Alternativa (#{bIdx + 2})`)}</span>
                           {selectedBackup && (
                             <Check className="w-3.5 h-3.5" style={{ color: accentColor }} />
                           )}
@@ -2349,7 +2349,7 @@ export function WatchaPlayer({
                 className="w-full px-2 py-1.5 text-xs font-bold text-white flex items-center gap-1.5 border-b border-white/10 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
-                Velocidade de Reprodução
+                {tx('Velocidade de Reprodução', 'Playback Speed', 'Velocidad de reproducción')}
               </button>
               {PLAYBACK_SPEEDS.map((spd) => (
                 <button
@@ -2382,7 +2382,7 @@ export function WatchaPlayer({
                 className="w-full px-2 py-1.5 text-xs font-bold text-white flex items-center gap-1.5 border-b border-white/10 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
-                Proporção da Tela
+                {tx('Proporção da Tela', 'Screen Aspect Ratio', 'Proporción de pantalla')}
               </button>
               {(Object.keys(aspectLabels) as AspectMode[]).map((mode) => (
                 <button
@@ -2427,7 +2427,7 @@ export function WatchaPlayer({
                 </div>
                 <div>
                   <h3 className="font-display text-base font-bold text-white">
-                    Reproduzir Diretamente na TV
+                    {tx('Reproduzir Diretamente na TV', 'Cast Directly to TV', 'Reproducir directamente en TV')}
                   </h3>
                   <p className="text-[11px] text-slate-400">{tx('Transmissão para Smart TV e Google Cast', 'Stream to Smart TV and Google Cast', 'Transmitir a Smart TV y Google Cast')}</p>
                 </div>
