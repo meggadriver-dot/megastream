@@ -130,9 +130,11 @@ export function createApiApp(): Express {
   });
 
   // --- Home & Catalog ---
-  app.get('/api/catalog/home', async (_req, res, next) => {
+  app.get('/api/catalog/home', async (req, res, next) => {
     try {
-      const data = await CatalogService.getHomeSections();
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const data = await CatalogService.getHomeSections(locale);
       res.json(data);
     } catch (err) {
       next(err);
@@ -212,7 +214,9 @@ export function createApiApp(): Express {
           demoMode: !TMDBService.isConfigured(),
         });
       }
-      const data = await TMDBService.search(q, type, page, Number.isFinite(year) ? year : null);
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const data = await TMDBService.search(q, type, page, Number.isFinite(year) ? year : null, locale);
       res.json(data);
     } catch (err) {
       next(err);
