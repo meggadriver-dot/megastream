@@ -952,7 +952,7 @@ export function AdminPlayerTab({
               className="h-8 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-xs font-semibold text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
-              {tx('{tx('Importar Recomendadas', 'Import Recommended', 'Importar recomendadas')}', 'Import Recommended', 'Importar recomendadas')}
+              {tx('Importar Recomendadas', 'Import Recommended', 'Importar recomendadas')}
             </button>
             <button
               type="button"
@@ -975,7 +975,7 @@ export function AdminPlayerTab({
             <div>
               <p className="text-xs font-bold text-white flex items-center gap-1.5">
                 <Wifi className="w-3.5 h-3.5 text-sky-400" />
-                {tx('{tx('Descoberta Automática de APIs, Embeds & Listas .M3U', 'Automatic Discovery of APIs, Embeds & .M3U Playlists', 'Descubrimiento automático de APIs, embeds y listas .M3U')}', 'Automatic Discovery of APIs, Embeds & .M3U Playlists', 'Descubrimiento automático de APIs, embeds y listas .M3U')}
+                {tx('Descoberta Automática de APIs, Embeds & Listas .M3U', 'Automatic Discovery of APIs, Embeds & .M3U Playlists', 'Descubrimiento automático de APIs, embeds y listas .M3U')}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 {tx('Analisa as fontes cadastradas e importa playlists fornecidas por você. Não contorna autenticação, DRM ou proteções de acesso dos provedores.', 'Checks configured sources and imports playlists you provide. It does not bypass provider authentication, DRM, or access protections.', 'Comprueba las fuentes configuradas e importa las listas que proporciones. No elude la autenticación, DRM ni las protecciones de acceso de los proveedores.')}
