@@ -133,6 +133,7 @@ interface AuthContextValue {
   }) => Promise<void>;
   removeFromHistory: (tmdbId: number, mediaType: MediaType) => Promise<void>;
   updatePreferences: (updates: Partial<UserProfile>) => Promise<void>;
+  updatePlaybackPreferences: (updates: { preferredAudioLanguage?: string; preferredSubtitleLanguage?: string }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -565,6 +566,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               preferredTheme: sanitizeProfileTheme(data.preferredTheme, 'cinematografico'),
               preferredLanguage: String(data.preferredLanguage || 'pt-BR'),
               preferredQuality: String(data.preferredQuality || '1080p'),
+              preferredAudioLanguage: String(data.preferredAudioLanguage || 'pt'),
+              preferredSubtitleLanguage: String(data.preferredSubtitleLanguage || 'pt'),
               autoplayNext: data.autoplayNext !== false,
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
@@ -1230,6 +1233,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeLocalJson(histKey, next);
   };
 
+  const updatePlaybackPreferences = async (updates: { preferredAudioLanguage?: string; preferredSubtitleLanguage?: string }) => {
+    const current = storedProfiles.find((item) => item.id === activeProfileId);
+    if (!current) throw new Error('Perfil ativo não encontrado.');
+    const nextStored = {
+      ...current,
+      ...(updates.preferredAudioLanguage !== undefined ? { preferredAudioLanguage: updates.preferredAudioLanguage } : {}),
+      ...(updates.preferredSubtitleLanguage !== undefined ? { preferredSubtitleLanguage: updates.preferredSubtitleLanguage } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    const nextList = storedProfiles.map((item) => item.id === activeProfileId ? nextStored : item);
+    setStoredProfiles(nextList);
+    if (firebaseUser) {
+      writeLocalJson(getUserProfilesKey(firebaseUser.uid), nextList);
+      try {
+        await updateDoc(doc(db, 'users', firebaseUser.uid, 'profiles', activeProfileId), {
+          ...(updates.preferredAudioLanguage !== undefined ? { preferredAudioLanguage: updates.preferredAudioLanguage } : {}),
+          ...(updates.preferredSubtitleLanguage !== undefined ? { preferredSubtitleLanguage: updates.preferredSubtitleLanguage } : {}),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        setStoredProfiles(storedProfiles);
+        writeLocalJson(getUserProfilesKey(firebaseUser.uid), storedProfiles);
+        handleFirestoreError(err, OperationType.UPDATE, `users/${firebaseUser.uid}/profiles/${activeProfileId}`);
+      }
+    } else {
+      writeLocalJson(LOCAL_PROFILES_KEY, nextList);
+    }
+  };
+
   const updatePreferences = async (updates: Partial<UserProfile>) => {
     if (updates.preferredTheme) {
       setTheme(updates.preferredTheme);
@@ -1276,6 +1308,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         recordPlayback,
         removeFromHistory,
         updatePreferences,
+        updatePlaybackPreferences,
       }}
     >
       {children}
