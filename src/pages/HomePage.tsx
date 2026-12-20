@@ -50,7 +50,7 @@ export function HomePage() {
       })
       .catch((err) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Erro ao carregar catálogo.');
+        setError(err instanceof Error ? err.message : tr('home.catalogError'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -229,7 +229,7 @@ export function HomePage() {
       {/* Quick Genre & Streaming Bar */}
       <section className="space-y-3" aria-label={tr('home.catalog')}>
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-lg font-bold text-white">Explorar Catálogo TMDB</h2>
+          <h2 className="font-display text-lg font-bold text-white">{tr('home.catalog')}</h2>
           <div className="flex items-center gap-4">
             <Link
               to="/explore"
@@ -431,26 +431,26 @@ export function HomePage() {
       )}
 
       <MediaRow
-        title="Tendências da Semana"
+        title={tr('home.weeklyTrends')}
         items={data.trending}
         seeMoreTo="/explore"
       />
 
       <MediaRow
-        title="Filmes Populares"
+        title={tr('home.popularMovies')}
         items={data.popularMovies}
         seeMoreTo="/explore?type=movie"
       />
 
       <MediaRow
-        title="Séries Populares"
+        title={tr('home.popularSeries')}
         items={data.popularSeries}
         seeMoreTo="/explore?type=tv"
       />
 
       {data.onAirSeries && data.onAirSeries.length > 0 && (
         <MediaRow
-          title="Séries no Ar e Episódios de Hoje"
+          title={tr('home.onAir')}
           items={data.onAirSeries}
           seeMoreTo="/explore?type=tv&sort=release_date"
         />
@@ -458,7 +458,7 @@ export function HomePage() {
 
       {data.novelas && data.novelas.length > 0 && (
         <MediaRow
-          title="Novelas e Dramaturgia"
+          title={tr('home.drama')}
           items={data.novelas}
           seeMoreTo="/explore?type=tv&genre=10766"
         />
@@ -466,7 +466,7 @@ export function HomePage() {
 
       {data.animes && data.animes.length > 0 && (
         <MediaRow
-          title="Animes e Animações"
+          title={tr('home.animations')}
           items={data.animes}
           seeMoreTo="/explore?genre=16&lang=ja"
         />
@@ -474,7 +474,7 @@ export function HomePage() {
 
       {data.brazilian && data.brazilian.length > 0 && (
         <MediaRow
-          title="Cinema e Séries do Brasil"
+          title={tr('home.brazilianCinema')}
           items={data.brazilian}
           seeMoreTo="/explore?country=BR"
         />
@@ -482,14 +482,14 @@ export function HomePage() {
 
       {data.doramas && data.doramas.length > 0 && (
         <MediaRow
-          title="Doramas e Produções Asiáticas"
+          title={tr('home.asian')}
           items={data.doramas}
           seeMoreTo="/explore?type=tv&country=KR"
         />
       )}
 
       <MediaRow
-        title="Lançamentos e Em Cartaz"
+        title={tr('home.releases')}
         items={Array.from(
           new Map(
             [...data.nowPlayingMovies, ...data.upcomingMovies].map((m) => [
@@ -502,7 +502,7 @@ export function HomePage() {
       />
 
       <MediaRow
-        title="Mais Bem Avaliados"
+        title={tr('home.topRated')}
         items={Array.from(
           new Map(
             [...data.topRatedMovies, ...data.topRatedSeries].map((m) => [
