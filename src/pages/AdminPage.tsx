@@ -1299,7 +1299,7 @@ export function AdminPage() {
               {siteConfig.siteName}
             </p>
             <p className="text-[10px] font-mono-tabular uppercase tracking-wider text-sky-400">
-              Admin Console
+              {tx('Admin Console', 'Admin Console', 'Consola de administración')}
             </p>
           </div>
         </div>
@@ -1317,7 +1317,7 @@ export function AdminPage() {
         {ADMIN_NAV_GROUPS.map((group) => (
           <div key={navGroupLabel(group.group)} className="space-y-1">
             <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              {group.group}
+              {navGroupLabel(group.group)}
             </p>
             {group.items.map((item) => {
               const Icon = item.icon;
@@ -1475,7 +1475,7 @@ export function AdminPage() {
                         {stats.totalUsers}
                       </p>
                       <p className="text-xs text-sky-400 mt-1 font-mono-tabular">
-                        {stats.activeUsers} contas ativas
+                        {stats.activeUsers} {tx('contas ativas', 'active accounts', 'cuentas activas')}
                       </p>
                     </div>
                     <div className="rounded-2xl bg-[#0c1224] border border-white/10 p-5">
@@ -1484,7 +1484,7 @@ export function AdminPage() {
                         {stats.catalogMovies + stats.catalogSeries}
                       </p>
                       <p className="text-xs text-slate-400 mt-1 font-mono-tabular">
-                        {stats.catalogMovies} filmes · {stats.catalogSeries} séries
+                        {stats.catalogMovies} {tx('filmes', 'movies', 'películas')} · {stats.catalogSeries} {tx('séries', 'series', 'series')}
                       </p>
                     </div>
                     <div className="rounded-2xl bg-[#0c1224] border border-white/10 p-5">
@@ -1493,7 +1493,7 @@ export function AdminPage() {
                         {stats.totalPlaybacks}
                       </p>
                       <p className="text-xs text-slate-400 mt-1 font-mono-tabular">
-                        {customCatalog.length} títulos customizados
+                        {customCatalog.length} {tx('títulos customizados', 'custom titles', 'títulos personalizados')}
                       </p>
                     </div>
                     <div className="rounded-2xl bg-[#0c1224] border border-white/10 p-5">
