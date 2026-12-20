@@ -113,7 +113,10 @@ function SafeLogoImage({
 }
 
 export function ChannelsPage() {
-  const { profile } = useAuth();
+  const { profile, activeProfile } = useAuth();
+  const locale = (activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR').toLowerCase();
+  const tx = (pt: string, en: string, es: string = pt) => locale.startsWith('en') ? en : locale.startsWith('es') ? es : pt;
+  const categoryLabel = (value: string) => ({ Todos: tx('Todos', 'All', 'Todos'), Esportes: tx('Esportes', 'Sports', 'Deportes'), Notícias: tx('Notícias', 'News', 'Noticias'), Entretenimento: tx('Entretenimento', 'Entertainment', 'Entretenimiento'), Filmes: tx('Filmes', 'Movies', 'Películas'), Variedades: tx('Variedades', 'Variety', 'Variedades'), Infantil: tx('Infantil', 'Kids', 'Infantil') }[value] || value);
   const { siteConfig, playerBranding } = useSiteConfig();
 
   const [activeTab, setActiveTab] = useState<LiveSectionTab>('channels');
@@ -304,20 +307,20 @@ export function ChannelsPage() {
       >
         <img
           src="/src/assets/images/live_tv_broadcast_backdrop_1794602724810.jpg"
-          alt="Transmissões ao Vivo MegaStream"
+          alt={tx('Transmissões ao Vivo MegaStream', 'MegaStream Live Broadcasts', 'Transmisiones en vivo de MegaStream')}
           className="absolute inset-0 w-full h-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#050814] via-[#050814]/85 to-transparent" />
         <div className="relative z-10 p-6 sm:p-8 max-w-2xl space-y-2">
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-sky-300">
             <Radio className="w-4 h-4" aria-hidden="true" />
-            Programação & Transmissões em Tempo Real
+            {tx('Programação & Transmissões em Tempo Real', 'Schedule & Live Broadcasts', 'Programación y transmisiones en vivo')}
           </div>
           <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-white">
-            TV ao Vivo, Jogos & Eventos
+            {tx('TV ao Vivo, Jogos & Eventos', 'Live TV, Sports & Events', 'TV en vivo, deportes y eventos')}
           </h1>
           <p className="text-sm text-slate-300">
-            Todos os canais são reproduzidos diretamente no player, sem anúncios, com guia de programação atualizado e partidas ao vivo.
+            {tx('Todos os canais são reproduzidos diretamente no player, sem anúncios, com guia de programação atualizado e partidas ao vivo.', 'Channels play directly in the player, with an updated program guide and live matches.', 'Los canales se reproducen directamente en el reproductor, con una guía de programación actualizada y partidos en vivo.')}
           </p>
         </div>
       </section>
@@ -327,7 +330,7 @@ export function ChannelsPage() {
         <div
           className="flex items-center gap-2 overflow-x-auto ms-scrollbar-hide pb-1"
           role="tablist"
-          aria-label="Seções de transmissão ao vivo"
+          aria-label={tx("Seções de transmissão ao vivo", "Live broadcast sections", "Secciones de transmisiones en vivo")}
         >
           <button
             type="button"
@@ -342,7 +345,7 @@ export function ChannelsPage() {
             style={activeTab === 'channels' ? { backgroundColor: 'var(--ms-accent)' } : undefined}
           >
             <Tv className="w-4 h-4" aria-hidden="true" />
-            Canais Ao Vivo ({channels.length})
+            {tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')} ({channels.length})
           </button>
 
           <button
@@ -358,7 +361,7 @@ export function ChannelsPage() {
             style={activeTab === 'games' ? { backgroundColor: 'var(--ms-accent)' } : undefined}
           >
             <Trophy className="w-4 h-4" aria-hidden="true" />
-            Jogos Ao Vivo ({games.length})
+            {tx('Jogos Ao Vivo', 'Live Sports', 'Deportes en vivo')} ({games.length})
           </button>
 
           <button
@@ -374,7 +377,7 @@ export function ChannelsPage() {
             style={activeTab === 'events' ? { backgroundColor: 'var(--ms-accent)' } : undefined}
           >
             <Sparkles className="w-4 h-4" aria-hidden="true" />
-            Eventos ({events.length})
+            {tx('Eventos', 'Events', 'Eventos')} ({events.length})
           </button>
         </div>
 
@@ -387,15 +390,15 @@ export function ChannelsPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label="Buscar canais, jogos ou eventos"
-            placeholder="Buscar canal, jogo ou evento..."
+            aria-label={tx("Buscar canais, jogos ou eventos", "Search channels, games or events", "Buscar canales, partidos o eventos")}
+            placeholder={tx("Buscar canal, jogo ou evento...", "Search channel, game or event...", "Buscar canal, partido o evento...")}
             className="w-full h-10 pl-10 pr-8 rounded-xl bg-white/5 border border-white/10 text-xs sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              aria-label="Limpar busca"
+              aria-label={tx("Limpar busca", "Clear search", "Borrar búsqueda")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -409,7 +412,7 @@ export function ChannelsPage() {
         <div
           className="flex items-center gap-2 overflow-x-auto ms-scrollbar-hide pb-1"
           role="group"
-          aria-label="Categorias de canais"
+          aria-label={tx("Categorias de canais", "Channel categories", "Categorías de canales")}
         >
           {categoryButtons.map((cat) => {
             const isActive = selectedCategory === cat;
@@ -423,7 +426,7 @@ export function ChannelsPage() {
                 }`}
                 style={isActive ? { backgroundColor: 'var(--ms-accent)' } : undefined}
               >
-                {cat}
+                {categoryLabel(cat)}
               </button>
             );
           })}
@@ -434,7 +437,7 @@ export function ChannelsPage() {
         <div
           className="flex items-center gap-2 overflow-x-auto ms-scrollbar-hide pb-1"
           role="group"
-          aria-label="Modalidades esportivas"
+          aria-label={tx("Modalidades esportivas", "Sports", "Deportes")}
         >
           {['Todos', ...sports].map((sp) => {
             const isActive = selectedSport === sp;
@@ -448,7 +451,7 @@ export function ChannelsPage() {
                 }`}
                 style={isActive ? { backgroundColor: 'var(--ms-accent)' } : undefined}
               >
-                {sp}
+                {sp === 'Todos' ? tx('Todos', 'All', 'Todos') : sp}
               </button>
             );
           })}
@@ -457,7 +460,7 @@ export function ChannelsPage() {
 
       {/* Active Live Player Panel */}
       {selectedItem && (
-        <section className="ms-glass rounded-3xl overflow-hidden" aria-label="Player ao vivo ativo">
+        <section className="ms-glass rounded-3xl overflow-hidden" aria-label={tx("Player ao vivo ativo", "Active live player", "Reproductor en vivo activo")}>
           <div
             className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b"
             style={{ borderColor: 'var(--ms-border)' }}
@@ -473,7 +476,7 @@ export function ChannelsPage() {
                     activeResolution.streamKind === 'video') && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[11px] font-semibold">
                       <ShieldCheck className="w-3 h-3" aria-hidden="true" />
-                      Direto · Sem anúncios
+                      {tx('Direto · Sem anúncios', 'Direct · Ad-free', 'Directo · Sin anuncios')}
                     </span>
                   )}
               </div>
@@ -482,7 +485,7 @@ export function ChannelsPage() {
 
             <div className="flex flex-wrap items-center gap-2">
               {selectedItem.playerUrls.length > 1 && (
-                <div className="flex items-center gap-1.5" role="group" aria-label="Sinais disponíveis">
+                <div className="flex items-center gap-1.5" role="group" aria-label={tx("Sinais disponíveis", "Available streams", "Señales disponibles")}>
                   {selectedItem.playerUrls.map((_u, idx) => (
                     <button
                       key={idx}
@@ -499,7 +502,7 @@ export function ChannelsPage() {
                           : undefined
                       }
                     >
-                      Sinal {idx + 1}
+                      {tx('Sinal', 'Stream', 'Señal')} {idx + 1}
                     </button>
                   ))}
                 </div>
@@ -514,7 +517,7 @@ export function ChannelsPage() {
                 }}
                 className="px-3 py-1.5 rounded-lg bg-white/10 text-xs font-medium text-white hover:bg-white/20 cursor-pointer"
               >
-                Fechar player
+                {tx('Fechar player', 'Close player', 'Cerrar reproductor')}
               </button>
             </div>
           </div>
@@ -524,7 +527,7 @@ export function ChannelsPage() {
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#050814]">
                 <div className="w-10 h-10 rounded-full border-2 border-sky-400 border-t-transparent animate-spin" />
                 <p className="text-xs sm:text-sm text-slate-300">
-                  Preparando transmissão ao vivo...
+                  {tx('Preparando transmissão ao vivo...', 'Preparing live stream...', 'Preparando transmisión en vivo...')}
                 </p>
               </div>
             ) : streamError ? (
@@ -536,7 +539,7 @@ export function ChannelsPage() {
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer"
                   style={{ backgroundColor: playerAccent }}
                 >
-                  Tentar Novamente
+                  {tx('Tentar Novamente', 'Try Again', 'Intentar de nuevo')}
                 </button>
               </div>
             ) : activeResolution ? (
@@ -552,6 +555,7 @@ export function ChannelsPage() {
                   audioOptions={activeResolution.audioOptions}
                   subtitles={activeResolution.subtitles}
                   preferredLang={playerBranding.preferredLang}
+                  locale={locale}
                   defaultAspectMode={playerBranding.defaultAspectMode}
                   allowTvCast={playerBranding.allowTvCast}
                   allowPipMode={playerBranding.allowPipMode}
@@ -568,7 +572,7 @@ export function ChannelsPage() {
               ) : selectedItem.kind === 'channel' ? (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#050814]">
                   <p className="text-sm font-semibold text-white">
-                    Este canal não possui transmissão direta sem anúncios disponível no momento.
+                    {tx('Este canal não possui transmissão direta sem anúncios disponível no momento.', 'This channel has no direct ad-free stream available right now.', 'Este canal no tiene una transmisión directa sin anuncios disponible en este momento.')}
                   </p>
                 </div>
               ) : (
@@ -604,10 +608,10 @@ export function ChannelsPage() {
             <ShieldAlert className="w-10 h-10 text-sky-400 mx-auto" aria-hidden="true" />
             <div className="space-y-1.5 max-w-lg mx-auto">
               <h2 className="font-display text-lg font-bold text-white">
-                Nenhum canal encontrado neste filtro
+                {tx('Nenhum canal encontrado neste filtro', 'No channels found for this filter', 'No se encontraron canales con este filtro')}
               </h2>
               <p className="text-sm text-slate-400">
-                Tente selecionar outra categoria ou limpar o campo de busca para visualizar todos os canais disponíveis.
+                {tx('Tente selecionar outra categoria ou limpar o campo de busca para visualizar todos os canais disponíveis.', 'Try another category or clear the search field to see all available channels.', 'Prueba otra categoría o borra la búsqueda para ver todos los canales disponibles.')}
               </p>
             </div>
             {profile?.role === 'admin' && (
@@ -616,7 +620,7 @@ export function ChannelsPage() {
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white"
                 style={{ backgroundColor: 'var(--ms-accent)' }}
               >
-                Cadastrar Canal no Painel Admin
+                {tx('Cadastrar Canal no Painel Admin', 'Add Channel in Admin Panel', 'Añadir canal en el panel de administración')}
               </Link>
             )}
           </div>
@@ -646,7 +650,7 @@ export function ChannelsPage() {
                       <p className="text-xs text-sky-300 truncate">
                         {ch.category}
                         {ch.isDirectStream && (
-                          <span className="text-emerald-300 font-semibold"> · Direto HD</span>
+                          <span className="text-emerald-300 font-semibold"> · {tx('Direto HD', 'Direct HD', 'Directo HD')}</span>
                         )}
                       </p>
                     </div>
@@ -670,14 +674,14 @@ export function ChannelsPage() {
                         slug: ch.slug,
                         title: ch.name,
                         subtitleMeta: ch.nowPlaying?.title
-                          ? `${ch.category} · Agora: ${ch.nowPlaying.title}`
+                          ? `${ch.category} · {tx('Agora', 'Now', 'Ahora')}: ${ch.nowPlaying.title}`
                           : ch.category,
                         posterUrl: ch.logoUrl,
                         playerUrls,
                         activePlayerIndex: 0,
                       });
                     }}
-                    aria-label={`Assistir ${ch.name}`}
+                    aria-label={`${tx("{tx('Assistir', 'Watch', 'Ver')}", "Watch", "Ver")} ${ch.name}`}
                     className="min-h-[44px] px-4 rounded-xl text-xs font-semibold text-white flex items-center gap-1.5 shrink-0 cursor-pointer"
                     style={{ backgroundColor: 'var(--ms-accent)' }}
                   >
@@ -704,7 +708,7 @@ export function ChannelsPage() {
                       <p className="text-slate-400 truncate flex items-center gap-1.5">
                         <Clock className="w-3 h-3 text-slate-500 shrink-0" aria-hidden="true" />
                         <span className="truncate">
-                          A seguir: {ch.nextProgram.title}
+                          {tx('A seguir:', 'Up next:', 'A continuación:')} {ch.nextProgram.title}
                           {formatLiveTimeLabel(ch.nextProgram.startAt)
                             ? ` (${formatLiveTimeLabel(ch.nextProgram.startAt)})`
                             : ''}
@@ -722,10 +726,10 @@ export function ChannelsPage() {
           <div className="ms-glass rounded-3xl p-8 sm:p-10 text-center space-y-2">
             <Trophy className="w-10 h-10 text-sky-400 mx-auto" aria-hidden="true" />
             <h2 className="font-display text-lg font-bold text-white">
-              Nenhum jogo disponível neste filtro
+              {tx('Nenhum jogo disponível neste filtro', 'No games available for this filter', 'No hay partidos disponibles con este filtro')}
             </h2>
             <p className="text-sm text-slate-400">
-              Novas partidas esportivas aparecem automaticamente conforme a agenda do dia.
+              {tx('Novas partidas esportivas aparecem automaticamente conforme a agenda do dia.', 'New sports matches appear automatically according to the daily schedule.', 'Los nuevos partidos aparecen automáticamente según la agenda del día.')}
             </p>
           </div>
         ) : (
@@ -795,8 +799,8 @@ export function ChannelsPage() {
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
                     <span className="text-[11px] text-slate-400">
                       {game.players.length > 1
-                        ? `${game.players.length} sinais disponíveis`
-                        : 'Transmissão direta'}
+                        ? `${game.players.length} {tx('sinais disponíveis', 'streams available', 'señales disponibles')}`
+                        : tx('Transmissão direta', 'Direct stream', 'Transmisión directa')}
                     </span>
                     <button
                       type="button"
@@ -814,7 +818,7 @@ export function ChannelsPage() {
                           activePlayerIndex: 0,
                         })
                       }
-                      aria-label={`Assistir ${game.title}`}
+                      aria-label={`${tx("Assistir", "Watch", "Ver")} ${game.title}`}
                       className="min-h-[40px] px-4 rounded-xl text-xs font-semibold text-white flex items-center gap-1.5 shrink-0 cursor-pointer"
                       style={{ backgroundColor: 'var(--ms-accent)' }}
                     >
@@ -831,10 +835,10 @@ export function ChannelsPage() {
         <div className="ms-glass rounded-3xl p-8 sm:p-10 text-center space-y-2">
           <Calendar className="w-10 h-10 text-sky-400 mx-auto" aria-hidden="true" />
           <h2 className="font-display text-lg font-bold text-white">
-            Nenhum evento especial encontrado
+            {tx('Nenhum evento especial encontrado', 'No special events found', 'No se encontraron eventos especiales')}
           </h2>
           <p className="text-sm text-slate-400">
-            Eventos ao vivo adicionais aparecem aqui assim que estiverem programados.
+            {tx('Eventos ao vivo adicionais aparecem aqui assim que estiverem programados.', 'Additional live events will appear here when scheduled.', 'Los eventos en vivo adicionales aparecerán aquí cuando estén programados.')}
           </p>
         </div>
       ) : (
@@ -885,7 +889,7 @@ export function ChannelsPage() {
                       activePlayerIndex: 0,
                     })
                   }
-                  aria-label={`Assistir ${ev.title}`}
+                  aria-label={`${tx("Assistir", "Watch", "Ver")} ${ev.title}`}
                   className="min-h-[44px] px-4 rounded-xl text-xs font-semibold text-white flex items-center gap-1.5 shrink-0 cursor-pointer"
                   style={{ backgroundColor: 'var(--ms-accent)' }}
                 >
