@@ -960,11 +960,9 @@ class StreamResolverServiceImpl {
       const [vidsrcUrl, videmBuzzUrl, videmCcUrl] = buildBuzzMirrorUrls(params.tmdbId);
       const [vidsrcRes, videmRes] = await Promise.all([
         this.extractVidSrcBuzzFromEmbedUrl(vidsrcUrl, {
-          langHint: 'en',
           signal: controller.signal,
         }),
         this.extractVidSrcBuzzFromEmbedUrl(videmBuzzUrl, {
-          langHint: 'en',
           signal: controller.signal,
         }),
       ]);
