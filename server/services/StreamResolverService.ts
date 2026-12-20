@@ -2234,12 +2234,11 @@ class StreamResolverServiceImpl {
           });
           if (!probe.ok) return null;
 
-          const rawLang = (decJson?.result?.language || srv || 'english').trim();
+          const rawLang = (decJson?.result?.language || srv || '').trim();
           const meta = getCustomSourceLangMeta(rawLang);
-          const resolvedLangCode =
-            meta.langCode === 'auto' ? 'en-us' : meta.langCode;
+          const resolvedLangCode = meta.langCode;
           const resolvedLangLabel =
-            meta.langCode === 'auto' ? 'Inglês / Original' : meta.label;
+            meta.langCode === 'auto' ? 'Idioma não informado' : meta.label;
 
           return {
             streamUrl: probe.finalUrl || streamUrl,
@@ -2800,9 +2799,9 @@ class StreamResolverServiceImpl {
               });
               if (!probe.ok) return null;
 
-              const finalLangCode = lang.langCode === 'auto' ? 'en-us' : lang.langCode;
+              const finalLangCode = lang.langCode;
               const finalLangLabel =
-                lang.langCode === 'auto' ? 'Inglês / Original' : lang.languageLabel;
+                lang.langCode === 'auto' ? 'Idioma não informado' : lang.languageLabel;
 
               return {
                 streamUrl: probe.finalUrl || fileUrl,
