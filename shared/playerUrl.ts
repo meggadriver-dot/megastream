@@ -311,14 +311,9 @@ export function consolidateAudioOptionsByLanguage(
   for (const opt of ordered) {
     const meta = getCustomSourceLangMeta(opt.lang);
     const hasSpecificLang = meta.langCode !== 'auto';
-    const isUnknownAuto =
-      !hasSpecificLang &&
-      (!opt.languageLabel || opt.languageLabel === 'Automático');
-    const cleanLanguageLabel = isUnknownAuto
-      ? 'Idioma não informado'
-      : hasSpecificLang
-        ? meta.label
-        : opt.languageLabel!;
+    // A display label such as "Original" is not reliable language metadata.
+    // Only a recognized language code may be presented as a specific language.
+    const cleanLanguageLabel = hasSpecificLang ? meta.label : 'Idioma não informado';
     const groupKey = hasSpecificLang ? meta.langCode : 'auto';
     const canonicalLang = hasSpecificLang ? meta.langCode : 'auto';
 
