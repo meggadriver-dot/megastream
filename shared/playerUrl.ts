@@ -142,20 +142,24 @@ export const CUSTOM_SOURCE_LANG_OPTIONS: readonly CustomSourceLangMeta[] = [
   { value: 'sub', label: 'Legendado (PT-BR)', shortTag: 'LEG', langCode: 'pt-sub' },
   { value: 'en', label: 'Inglês / Original', shortTag: 'EN', langCode: 'en-us' },
   { value: 'es', label: 'Espanhol', shortTag: 'ES', langCode: 'es-es' },
+  { value: 'fr', label: 'Francês', shortTag: 'FR', langCode: 'fr' },
+  { value: 'de', label: 'Alemão', shortTag: 'DE', langCode: 'de' },
+  { value: 'it', label: 'Italiano', shortTag: 'IT', langCode: 'it' },
+  { value: 'ja', label: 'Japonês', shortTag: 'JA', langCode: 'ja' },
+  { value: 'ko', label: 'Coreano', shortTag: 'KO', langCode: 'ko' },
+  { value: 'hi', label: 'Hindi', shortTag: 'HI', langCode: 'hi' },
+  { value: 'ru', label: 'Russo', shortTag: 'RU', langCode: 'ru' },
+  { value: 'ar', label: 'Árabe', shortTag: 'AR', langCode: 'ar' },
+  { value: 'zh', label: 'Chinês', shortTag: 'ZH', langCode: 'zh' },
+  { value: 'nl', label: 'Holandês', shortTag: 'NL', langCode: 'nl' },
+  { value: 'pl', label: 'Polonês', shortTag: 'PL', langCode: 'pl' },
+  { value: 'tr', label: 'Turco', shortTag: 'TR', langCode: 'tr' },
   { value: 'auto', label: 'Automático', shortTag: 'AUTO', langCode: 'auto' },
 ] as const;
 
 export function sanitizeCustomVideoSourceLang(input: unknown): CustomVideoSourceLang {
-  if (
-    input === 'pt' ||
-    input === 'sub' ||
-    input === 'en' ||
-    input === 'es' ||
-    input === 'auto'
-  ) {
-    return input;
-  }
-  return 'auto';
+  const supported = CUSTOM_SOURCE_LANG_OPTIONS.find((option) => option.value === input);
+  return supported?.value ?? 'auto';
 }
 
 export function hasUrlTemplatePlaceholder(template?: string | null): boolean {
