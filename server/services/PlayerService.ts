@@ -253,27 +253,7 @@ class PlayerServiceImpl {
           isCustomSource: false,
         });
       }
-      audioOptions.push({
-        id: `univ_video_pt_${numericId}`,
-        label: 'Português (Mirror HD)',
-        lang: 'pt-br',
-        streamUrl: 'https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
-        streamKind: 'video',
-        languageLabel: 'Português (Mirror HD)',
-        isCustomSource: false,
-        backupStreams: [
-          { streamUrl: 'https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4', streamKind: 'video' },
-        ],
-      });
-      audioOptions.push({
-        id: `univ_video_en_${numericId}`,
-        label: 'English (Mirror HD)',
-        lang: 'en',
-        streamUrl: 'https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4',
-        streamKind: 'video',
-        languageLabel: 'English (Mirror HD)',
-        isCustomSource: false,
-      });
+
     }
 
     if (audioOptions.length > 0) {
