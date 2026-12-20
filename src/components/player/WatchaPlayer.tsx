@@ -1980,7 +1980,7 @@ export function WatchaPlayer({
 
             {allSubtitles.length === 0 && (
               <p className="text-[11px] text-slate-400 px-2 py-1">
-                Nenhuma legenda automática encontrada para este título. Você pode carregar um arquivo .SRT ou .VTT abaixo.
+                {tx('Nenhuma legenda automática encontrada para este título. Você pode carregar um arquivo .SRT ou .VTT abaixo.', 'No automatic subtitles were found for this title. You can upload an .SRT or .VTT file below.', 'No se encontraron subtítulos automáticos para este título. Puedes cargar un archivo .SRT o .VTT abajo.')}
               </p>
             )}
           </div>
