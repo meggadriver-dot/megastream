@@ -7,8 +7,10 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSiteConfig } from '../contexts/SiteConfigContext';
 
 export function FavoritesPage() {
-  const { favorites, toggleFavorite, firebaseUser } = useAuth();
+  const { favorites, toggleFavorite, firebaseUser, profile, activeProfile } = useAuth();
   const { runtimeSettings } = useSiteConfig();
+  const locale = (activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR').toLowerCase();
+  const tx = (pt: string, en: string, es: string = pt) => locale.startsWith('en') ? en : locale.startsWith('es') ? es : pt;
   const [filter, setFilter] = useState<'all' | 'movie' | 'tv'>('all');
 
   const filtered = favorites.filter((f) => (filter === 'all' ? true : f.mediaType === filter));
@@ -18,23 +20,23 @@ export function FavoritesPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
-            Minha Lista
+            {tx('Minha Lista', 'My List', 'Mi Lista')}
           </h1>
           <p className="text-sm text-slate-400 mt-1">
             {firebaseUser
-              ? 'Seus filmes e séries salvos e sincronizados com sua conta.'
+              ? tx('Seus filmes e séries salvos e sincronizados com sua conta.', 'Your saved movies and series are synced with your account.', 'Tus películas y series guardadas están sincronizadas con tu cuenta.')
               : runtimeSettings.allowGuestFavorites
-                ? 'Salvos neste navegador. Entre na sua conta para sincronizar na nuvem.'
-                : 'O administrador exige login na plataforma para salvar favoritos na Minha Lista.'}
+                ? tx('Salvos neste navegador. Entre na sua conta para sincronizar na nuvem.', 'Saved in this browser. Sign in to sync them to the cloud.', 'Guardados en este navegador. Inicia sesión para sincronizarlos en la nube.')
+                : tx('O administrador exige login na plataforma para salvar favoritos na Minha Lista.', 'The administrator requires sign-in to save favorites to My List.', 'El administrador requiere iniciar sesión para guardar favoritos en Mi Lista.')}
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 p-1 ms-glass rounded-xl" role="group" aria-label="Filtrar Minha Lista">
+        <div className="flex items-center gap-1.5 p-1 ms-glass rounded-xl" role="group" aria-label={tx("Filtrar Minha Lista", "Filter My List", "Filtrar Mi Lista")}>
           {(
             [
-              { id: 'all', label: 'Todos' },
-              { id: 'movie', label: 'Filmes' },
-              { id: 'tv', label: 'Séries' },
+              { id: 'all', label: tx('Todos', 'All', 'Todos') },
+              { id: 'movie', label: tx('Filmes', 'Movies', 'Películas') },
+              { id: 'tv', label: tx('Séries', 'Series', 'Series') },
             ] as const
           ).map((tab) => (
             <button
