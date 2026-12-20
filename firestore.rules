@@ -415,7 +415,8 @@ service cloud.firestore {
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'name', 'avatarId', 'avatarUrl', 'hasPin', 'pinHash',
                 'isKids', 'preferredTheme', 'preferredLanguage',
-                'preferredQuality', 'autoplayNext', 'updatedAt'
+                'preferredQuality', 'preferredAudioLanguage',
+                'preferredSubtitleLanguage', 'autoplayNext', 'updatedAt'
               ])
             )
           );
