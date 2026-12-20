@@ -17,7 +17,6 @@ import { MediaRow } from '../components/MediaRow';
 import { useAuth } from '../contexts/AuthContext';
 import { apiRequest } from '../services/apiClient';
 import { translate } from '../i18n';
-import { useAuth } from '../contexts/AuthContext';
 
 interface DetailsPageProps {
   mediaType: MediaType;
