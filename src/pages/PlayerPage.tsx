@@ -669,7 +669,7 @@ export function PlayerPage() {
                 {nextCountdown !== null && nextEpisode && !errorMsg && (
                   <div
                     role="dialog"
-                    aria-label="Próximo episódio automático"
+                    aria-label={tx('Próximo episódio automático', 'Automatic next episode', 'Siguiente episodio automático')}
                     className="absolute bottom-4 right-4 sm:bottom-6 sm:right-6 z-20 w-[min(92%,340px)] rounded-2xl bg-[#070b18]/95 backdrop-blur-xl border border-white/15 p-4 shadow-2xl space-y-3"
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -690,7 +690,7 @@ export function PlayerPage() {
                           setNextCountdown(null);
                           setAutoNextDismissed(true);
                         }}
-                        aria-label="Cancelar próximo episódio automático"
+                        aria-label={tx('Cancelar próximo episódio automático', 'Cancel automatic next episode', 'Cancelar siguiente episodio automático')}
                         className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
                       >
                         <X className="w-4 h-4" />
@@ -741,7 +741,7 @@ export function PlayerPage() {
                       className="w-10 h-10 rounded-full border-2 border-t-transparent animate-spin"
                       style={{ borderColor: `${playerAccentHex} transparent ${playerAccentHex} ${playerAccentHex}` }}
                     />
-                    <p className="text-sm font-medium text-white">Carregando reprodução...</p>
+                    <p className="text-sm font-medium text-white">{tx('Carregando reprodução...', 'Loading playback...', 'Cargando reproducción...')}</p>
                     {playerTimedOut && playerLoading && (
                       <div className="space-y-2.5 max-w-md pointer-events-auto">
                         <p className="text-xs text-slate-300">
@@ -811,7 +811,7 @@ export function PlayerPage() {
           {detail && (
             <section
               className="ms-glass rounded-2xl p-5 sm:p-6 space-y-4"
-              aria-label="Informações do título"
+              aria-label={tx('Informações do título', 'Title information', 'Información del título')}
             >
               {currentEpisode && (
                 <div className="pb-4 border-b space-y-2" style={{ borderColor: 'var(--ms-border)' }}>
@@ -943,7 +943,7 @@ export function PlayerPage() {
                       { replace: true }
                     )
                   }
-                  aria-label="Selecionar temporada no player"
+                  aria-label={tx('Selecionar temporada no player', 'Select player season', 'Seleccionar temporada en el reproductor')}
                   className="w-full h-9 px-3 rounded-xl bg-black/50 border text-xs text-white"
                   style={{ borderColor: 'var(--ms-border)' }}
                 >
