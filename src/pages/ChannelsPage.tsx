@@ -674,19 +674,19 @@ export function ChannelsPage() {
                         slug: ch.slug,
                         title: ch.name,
                         subtitleMeta: ch.nowPlaying?.title
-                          ? `${ch.category} · {tx('Agora', 'Now', 'Ahora')}: ${ch.nowPlaying.title}`
+                          ? `${ch.category} · ${tx('Agora', 'Now', 'Ahora')}: ${ch.nowPlaying.title}`
                           : ch.category,
                         posterUrl: ch.logoUrl,
                         playerUrls,
                         activePlayerIndex: 0,
                       });
                     }}
-                    aria-label={`${tx("{tx('Assistir', 'Watch', 'Ver')}", "Watch", "Ver")} ${ch.name}`}
+                    aria-label={`${tx("Assistir", "Watch", "Ver")} ${ch.name}`}
                     className="min-h-[44px] px-4 rounded-xl text-xs font-semibold text-white flex items-center gap-1.5 shrink-0 cursor-pointer"
                     style={{ backgroundColor: 'var(--ms-accent)' }}
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
-                    Assistir
+                    {tx('Assistir', 'Watch', 'Ver')}
                   </button>
                 </div>
 
@@ -696,7 +696,7 @@ export function ChannelsPage() {
                     {ch.nowPlaying ? (
                       <p className="text-slate-200 truncate flex items-center gap-1.5">
                         <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold text-[10px] uppercase shrink-0">
-                          Agora
+                          {tx('Agora', 'Now', 'Ahora')}
                         </span>
                         <span className="truncate">{ch.nowPlaying.title}</span>
                       </p>
@@ -799,7 +799,7 @@ export function ChannelsPage() {
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
                     <span className="text-[11px] text-slate-400">
                       {game.players.length > 1
-                        ? `${game.players.length} {tx('sinais disponíveis', 'streams available', 'señales disponibles')}`
+                        ? `${game.players.length} ${tx('sinais disponíveis', 'streams available', 'señales disponibles')}`
                         : tx('Transmissão direta', 'Direct stream', 'Transmisión directa')}
                     </span>
                     <button
@@ -823,7 +823,7 @@ export function ChannelsPage() {
                       style={{ backgroundColor: 'var(--ms-accent)' }}
                     >
                       <Play className="w-3.5 h-3.5 fill-current" />
-                      Assistir
+                      {tx('Assistir', 'Watch', 'Ver')}
                     </button>
                   </div>
                 </article>
@@ -894,7 +894,7 @@ export function ChannelsPage() {
                   style={{ backgroundColor: 'var(--ms-accent)' }}
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  Assistir
+                  {tx('Assistir', 'Watch', 'Ver')}
                 </button>
               </article>
             );
