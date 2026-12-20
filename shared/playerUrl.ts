@@ -297,15 +297,9 @@ export function consolidateAudioOptionsByLanguage(
 ): PlayerAudioOption[] {
   if (!Array.isArray(options) || options.length === 0) return [];
 
-  const hasDirectStream = options.some(
-    (opt) => opt.streamKind === 'hls' || opt.streamKind === 'video'
-  );
-  const filtered = hasDirectStream
-    ? options.filter((opt) => opt.streamKind === 'hls' || opt.streamKind === 'video')
-    : options;
-
-  // Prefer direct HLS/MP4 before iframe within the same priority tier
-  const ordered = [...filtered].sort((a, b) => {
+  // Keep every configured source available for failover. Direct HLS/MP4
+  // sources are preferred, but iframe providers remain valid fallbacks.
+  const ordered = [...options].sort((a, b) => {
     const aDirect = a.streamKind === 'iframe' ? 1 : 0;
     const bDirect = b.streamKind === 'iframe' ? 1 : 0;
     return aDirect - bDirect;
