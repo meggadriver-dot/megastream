@@ -150,3 +150,15 @@ export function normalizeAppLocale(value?: string | null): AppLocale {
 export function translate(locale: string | null | undefined, key: TranslationKey): string {
   return messages[normalizeAppLocale(locale)][key];
 }
+
+export function translateInline(
+  locale: string | null | undefined,
+  portuguese: string,
+  english: string,
+  spanish: string = portuguese
+): string {
+  const normalized = (locale || 'pt-BR').toLowerCase();
+  if (normalized.startsWith('en')) return english;
+  if (normalized.startsWith('es')) return spanish;
+  return portuguese;
+}
