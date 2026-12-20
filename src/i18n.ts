@@ -10,7 +10,10 @@ type TranslationKey =
   | 'settings.subtitleLanguage' | 'settings.quality' | 'settings.notifications'
   | 'settings.notificationsDescription' | 'settings.parental'
   | 'settings.parentalDescription' | 'settings.save' | 'settings.saved'
-  | 'settings.themeApplied' | 'settings.privacy' | 'settings.privacyDescription';
+  | 'settings.themeApplied' | 'settings.privacy' | 'settings.privacyDescription'
+  | 'home.featuredSeries' | 'home.featuredMovie' | 'home.catalog' | 'home.playNow'
+  | 'home.inList' | 'home.myList' | 'home.details' | 'home.continueWatching'
+  | 'home.retry' | 'home.retryDescription' | 'home.catalogError';
 
 const messages: Record<AppLocale, Record<TranslationKey, string>> = {
   'pt-BR': {
@@ -37,6 +40,11 @@ const messages: Record<AppLocale, Record<TranslationKey, string>> = {
     'settings.save': 'Salvar Preferências', 'settings.saved': 'Preferências salvas com sucesso.',
     'settings.themeApplied': 'Tema visual aplicado.', 'settings.privacy': 'Privacidade e Segurança',
     'settings.privacyDescription': 'Sua sessão é protegida com autenticação segura e tokens verificados no servidor. Todas as integrações e credenciais privadas permanecem isoladas exclusivamente no ambiente do servidor.',
+    'home.featuredSeries': 'Série em Destaque', 'home.featuredMovie': 'Filme em Destaque',
+    'home.catalog': 'Explorar Catálogo TMDB', 'home.playNow': 'Assistir Agora',
+    'home.inList': 'Na Minha Lista', 'home.myList': 'Minha Lista', 'home.details': 'Mais detalhes',
+    'home.continueWatching': 'Continuar Assistindo', 'home.retry': 'Tentar novamente',
+    'home.retryDescription': 'Tente novamente em alguns instantes.', 'home.catalogError': 'Não foi possível carregar o catálogo',
   },
   'en-US': {
     'nav.home': 'Home', 'nav.explore': 'Explore', 'nav.list': 'My List',
@@ -62,6 +70,11 @@ const messages: Record<AppLocale, Record<TranslationKey, string>> = {
     'settings.save': 'Save Preferences', 'settings.saved': 'Preferences saved successfully.',
     'settings.themeApplied': 'Visual theme applied.', 'settings.privacy': 'Privacy and Security',
     'settings.privacyDescription': 'Your session is protected by secure authentication and server-verified tokens. Integrations and private credentials remain isolated in the server environment.',
+    'home.featuredSeries': 'Featured Series', 'home.featuredMovie': 'Featured Movie',
+    'home.catalog': 'Explore the TMDB Catalog', 'home.playNow': 'Watch Now',
+    'home.inList': 'In My List', 'home.myList': 'My List', 'home.details': 'More Details',
+    'home.continueWatching': 'Continue Watching', 'home.retry': 'Try Again',
+    'home.retryDescription': 'Please try again in a moment.', 'home.catalogError': 'Unable to load the catalog',
   },
   'es-ES': {
     'nav.home': 'Inicio', 'nav.explore': 'Explorar', 'nav.list': 'Mi Lista',
@@ -87,6 +100,11 @@ const messages: Record<AppLocale, Record<TranslationKey, string>> = {
     'settings.save': 'Guardar Preferencias', 'settings.saved': 'Preferencias guardadas correctamente.',
     'settings.themeApplied': 'Tema visual aplicado.', 'settings.privacy': 'Privacidad y Seguridad',
     'settings.privacyDescription': 'Tu sesión está protegida mediante autenticación segura y tokens verificados en el servidor. Las integraciones y credenciales privadas permanecen aisladas en el servidor.',
+    'home.featuredSeries': 'Serie Destacada', 'home.featuredMovie': 'Película Destacada',
+    'home.catalog': 'Explorar Catálogo TMDB', 'home.playNow': 'Ver Ahora',
+    'home.inList': 'En Mi Lista', 'home.myList': 'Mi Lista', 'home.details': 'Más Detalles',
+    'home.continueWatching': 'Seguir Viendo', 'home.retry': 'Reintentar',
+    'home.retryDescription': 'Inténtalo de nuevo en unos momentos.', 'home.catalogError': 'No se pudo cargar el catálogo',
   },
 };
 
