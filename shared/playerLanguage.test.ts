@@ -56,6 +56,7 @@ test('does not infer English for streams with unknown language metadata', () => 
 
   assert.equal(result[0].lang, 'auto');
   assert.equal(result[0].languageLabel, 'Idioma não informado');
+  assert.equal(result[0].lang, 'auto');
 });
 
 test('failover tries same-language backup before switching audio language', () => {
