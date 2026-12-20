@@ -5075,11 +5075,10 @@ class StreamResolverServiceImpl {
             }),
             playbackKind
           );
-      const langCode = extracted.langCode || 'en-us';
+      const langCode = extracted.langCode || 'auto';
       const languageLabel =
         extracted.languageLabel ||
-        getCustomSourceLangMeta(langCode).label ||
-        'Inglês / Original';
+        (langCode === 'auto' ? 'Idioma não informado' : getCustomSourceLangMeta(langCode).label);
       const optId = `audio_${extracted.sourceKind}_${idx}_${langCode}`;
 
       upstreamById.set(optId, extracted.streamUrl);
@@ -5205,6 +5204,8 @@ class StreamResolverServiceImpl {
           fallbackDomain: cfg.fallbackDomain,
           myembedBaseUrl: cfg.myembedBaseUrl,
           watchaflixBaseUrl: cfg.watchaflixBaseUrl,
+          watchaflixLang: cfg.watchaflixLang,
+          preferredLang,
           customEmbedMovieTemplate: cfg.customEmbedMovieTemplate,
           customEmbedTvTemplate: cfg.customEmbedTvTemplate,
           customSources: activeCustomSources,
@@ -5616,7 +5617,7 @@ class StreamResolverServiceImpl {
           return rankKind(a.streamKind) - rankKind(b.streamKind);
         });
 
-        // Consolidate cleanly by available language: hide server names, drop iframe if direct HLS/MP4 exists, keep ALL languages + backupStreams
+        // Consolidate by reported language; retain iframe providers as last-resort fallbacks.
         const consolidated = consolidateAudioOptionsByLanguage(orderedForCodec);
 
         const result = {
