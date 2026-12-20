@@ -382,7 +382,7 @@ export function ExplorePage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl ms-glass text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
             >
               <X className="w-4 h-4" aria-hidden="true" />
-              Limpar
+              {tr('explore.clear')}
             </button>
           )}
           <button
@@ -677,10 +677,10 @@ export function ExplorePage() {
         <div className="ms-glass rounded-2xl p-10 text-center space-y-3">
           <Filter className="w-8 h-8 text-sky-400 mx-auto" aria-hidden="true" />
           <h2 className="font-display text-lg font-bold text-white">
-            Nenhum título encontrado com esses filtros
+            {tr('explore.noResultsFiltered')}
           </h2>
           <p className="text-sm text-slate-400">
-            Ajuste a pesquisa ou limpe os filtros para explorar todos os filmes e séries do TMDB.
+            {tr('explore.adjustFilters')}
           </p>
           <button
             type="button"
@@ -688,7 +688,7 @@ export function ExplorePage() {
             className="px-4 py-2 rounded-xl text-sm font-semibold text-white cursor-pointer"
             style={{ backgroundColor: 'var(--ms-accent)' }}
           >
-            Limpar filtros
+            {tr('explore.clearFilters')}
           </button>
         </div>
       ) : (
@@ -710,8 +710,8 @@ export function ExplorePage() {
                   style={{ backgroundColor: 'var(--ms-accent)' }}
                 >
                   {loadingMore
-                    ? 'Carregando mais títulos...'
-                    : `Carregar mais na grade (Página ${page + 1} de ${totalPages})`}
+                    ? tr('explore.loadingMore')
+                    : `${tr('explore.loadMore')} ${page + 1} de ${totalPages})`}
                 </button>
               )}
 
@@ -724,7 +724,7 @@ export function ExplorePage() {
                   className="min-h-[40px] px-3 rounded-xl ms-glass text-xs sm:text-sm font-medium text-slate-200 hover:text-white disabled:opacity-40 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                  Anterior
+                  {tr('explore.previous')}
                 </button>
 
                 {pageButtons.map((entry, idx) =>
@@ -757,7 +757,7 @@ export function ExplorePage() {
                   aria-label={tr('explore.nextPage')}
                   className="min-h-[40px] px-3 rounded-xl ms-glass text-xs sm:text-sm font-medium text-slate-200 hover:text-white disabled:opacity-40 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
                 >
-                  Próxima
+                  {tr('explore.next')}
                   <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
 
@@ -777,7 +777,7 @@ export function ExplorePage() {
                     type="submit"
                     className="h-10 px-3 rounded-xl ms-glass text-xs font-semibold text-sky-300 hover:text-white cursor-pointer whitespace-nowrap"
                   >
-                    Ir
+                    {tr('explore.go')}
                   </button>
                 </form>
               </div>
