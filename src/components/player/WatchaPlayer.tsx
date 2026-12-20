@@ -81,6 +81,8 @@ interface WatchaPlayerProps {
   audioOptions?: PlayerAudioOption[];
   subtitles?: SubtitleTrack[];
   preferredLang?: 'pt' | 'en';
+  preferredAudioLanguage?: string;
+  preferredSubtitleLanguage?: string;
   defaultAspectMode?: AspectMode;
   autoEnableSubtitles?: boolean;
   defaultSubtitleSize?: SubtitleSize;
@@ -141,6 +143,8 @@ export function WatchaPlayer({
   audioOptions = EMPTY_AUDIO_OPTIONS,
   subtitles = EMPTY_SUBTITLES,
   preferredLang = 'pt',
+  preferredAudioLanguage = 'auto',
+  preferredSubtitleLanguage = 'auto',
   defaultAspectMode = 'contain',
   autoEnableSubtitles = false,
   defaultSubtitleSize = 'md',
@@ -206,9 +210,13 @@ export function WatchaPlayer({
   }, [onAttemptingFallback]);
 
   // Active stream source (switchable via Idioma or automatic runtime failover)
-  const [selectedAudioId, setSelectedAudioId] = useState<string>(
-    audioOptions[0]?.id || 'default'
-  );
+  const [selectedAudioId, setSelectedAudioId] = useState<string>(() => {
+    const wanted = normalizeMediaLanguage(preferredAudioLanguage);
+    const preferred = wanted && wanted !== 'auto' && wanted !== 'original'
+      ? audioOptions.find((option) => normalizeMediaLanguage(option.lang) === wanted)
+      : undefined;
+    return preferred?.id || audioOptions[0]?.id || 'default';
+  });
   const [activeBackupStream, setActiveBackupStream] = useState<{
     streamUrl: string;
     streamKind: StreamKind;
@@ -400,24 +408,29 @@ export function WatchaPlayer({
       return;
     }
     autoSubAppliedForUrlRef.current = streamUrl;
-    const preferredCode = normalizeMediaLanguage(preferredLang);
-    const preferredTrack =
-      allSubtitles.find((track) => normalizeMediaLanguage(track.lang) === preferredCode) ||
-      allSubtitles.find((track) => normalizeMediaLanguage(track.lang) === 'pt') ||
-      allSubtitles[0];
-    if (preferredTrack) {
-      setSelectedSubtitleId(preferredTrack.id);
+    const wanted = normalizeMediaLanguage(preferredSubtitleLanguage);
+    if (wanted === 'off') {
+      setSelectedSubtitleId('off');
+      return;
     }
-  }, [autoEnableSubtitles, allSubtitles, preferredLang, streamUrl]);
+    const preferredTrack = wanted && wanted !== 'auto'
+      ? allSubtitles.find((track) => normalizeMediaLanguage(track.lang) === wanted)
+      : allSubtitles.find((track) => track.isDefault) || allSubtitles[0];
+    if (preferredTrack) setSelectedSubtitleId(preferredTrack.id);
+  }, [autoEnableSubtitles, allSubtitles, preferredSubtitleLanguage, streamUrl]);
 
   useEffect(() => {
     failedAudioIdsRef.current.clear();
     failedStreamUrlsRef.current.clear();
     lastFailedUrlTriggeredRef.current = null;
     setActiveBackupStream(null);
-    setSelectedAudioId(audioOptions[0]?.id || 'default');
+    const wantedAudio = normalizeMediaLanguage(preferredAudioLanguage);
+    const preferredAudio = wantedAudio && wantedAudio !== 'auto' && wantedAudio !== 'original'
+      ? audioOptions.find((option) => normalizeMediaLanguage(option.lang) === wantedAudio)
+      : undefined;
+    setSelectedAudioId(preferredAudio?.id || audioOptions[0]?.id || 'default');
     setIsEnded(false);
-  }, [streamUrl, audioOptions]);
+  }, [streamUrl, audioOptions, preferredAudioLanguage]);
 
   const scheduleHideControls = useCallback(() => {
     if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
