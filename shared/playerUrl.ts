@@ -315,7 +315,7 @@ export function consolidateAudioOptionsByLanguage(
       !hasSpecificLang &&
       (!opt.languageLabel || opt.languageLabel === 'Automático');
     const cleanLanguageLabel = isUnknownAuto
-      ? 'Áudio Original'
+      ? 'Idioma não informado'
       : hasSpecificLang
         ? meta.label
         : opt.languageLabel!;
