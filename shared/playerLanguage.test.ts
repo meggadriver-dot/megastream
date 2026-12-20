@@ -80,3 +80,65 @@ test('failover tries same-language backup before switching audio language', () =
   assert.equal(next?.streamKind, 'iframe');
   assert.equal(next?.switchedLanguage, false);
 });
+
+
+test('failover skips failed same-language backups before changing language', () => {
+  const audioOptions = [
+    option('pt', 'pt', 'https://cdn.example/pt.m3u8', 'hls', [
+      { streamUrl: 'https://embed.example/pt-a', streamKind: 'iframe' },
+      { streamUrl: 'https://cdn.example/pt-b.m3u8', streamKind: 'hls' },
+    ]),
+    option('en', 'en', 'https://cdn.example/en.m3u8', 'hls'),
+  ];
+
+  const next = pickNextPlayableCandidate({
+    activeOptionId: 'pt',
+    activeStreamUrl: 'https://cdn.example/pt.m3u8',
+    audioOptions,
+    failedAudioIds: new Set(),
+    failedStreamUrls: new Set(['https://embed.example/pt-a']),
+  });
+
+  assert.equal(next?.kind, 'backup');
+  assert.equal(next?.targetOptionId, 'pt');
+  assert.equal(next?.streamUrl, 'https://cdn.example/pt-b.m3u8');
+  assert.equal(next?.switchedLanguage, false);
+});
+
+test('failover switches language only after all same-language backups fail', () => {
+  const audioOptions = [
+    option('pt', 'pt', 'https://cdn.example/pt.m3u8', 'hls', [
+      { streamUrl: 'https://embed.example/pt', streamKind: 'iframe' },
+    ]),
+    option('en', 'en', 'https://cdn.example/en.m3u8', 'hls'),
+  ];
+
+  const next = pickNextPlayableCandidate({
+    activeOptionId: 'pt',
+    activeStreamUrl: 'https://cdn.example/pt.m3u8',
+    audioOptions,
+    failedAudioIds: new Set(),
+    failedStreamUrls: new Set(['https://embed.example/pt']),
+  });
+
+  assert.equal(next?.kind, 'audio');
+  assert.equal(next?.targetOptionId, 'en');
+  assert.equal(next?.switchedLanguage, true);
+});
+
+test('failover returns null when every source is exhausted', () => {
+  const audioOptions = [
+    option('pt', 'pt', 'https://cdn.example/pt.m3u8', 'hls'),
+    option('en', 'en', 'https://cdn.example/en.m3u8', 'hls'),
+  ];
+
+  const next = pickNextPlayableCandidate({
+    activeOptionId: 'pt',
+    activeStreamUrl: 'https://cdn.example/pt.m3u8',
+    audioOptions,
+    failedAudioIds: new Set(['en']),
+    failedStreamUrls: new Set(['https://cdn.example/en.m3u8']),
+  });
+
+  assert.equal(next, null);
+});
