@@ -1,4 +1,6 @@
 import React from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { translateInline } from '../../i18n';
 import {
   Activity,
   AlertTriangle,
@@ -101,6 +103,9 @@ export function AdminApiSourcesTab({
   onTestStreamBetter,
   onResetDefaults,
 }: AdminApiSourcesTabProps) {
+  const { activeProfile, profile } = useAuth();
+  const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
+  const tx = (pt: string, en: string, es: string = pt) => translateInline(locale, pt, en, es);
   return (
     <form onSubmit={onSave} className="space-y-6">
       {/* Catalog Source Mode */}
@@ -109,10 +114,10 @@ export function AdminApiSourcesTab({
           <div>
             <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
               <Database className="w-4 h-4 text-sky-400" />
-              Modo de Origem do Catálogo
+              {tx('Modo de Origem do Catálogo', 'Catalog Source Mode', 'Modo de origen del catálogo')}
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              Troque em tempo real de onde a plataforma obtém filmes, séries, tendências e buscas.
+              {tx('Troque em tempo real de onde a plataforma obtém filmes, séries, tendências e buscas.', 'Change in real time where the platform gets movies, series, trends, and search results.', 'Cambia en tiempo real de dónde obtiene la plataforma películas, series, tendencias y búsquedas.')}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -123,7 +128,7 @@ export function AdminApiSourcesTab({
               className="h-9 px-3.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
             >
               <Activity className="w-3.5 h-3.5 text-sky-400" />
-              {testingTarget === 'tmdb' ? 'Testando TMDB...' : 'Testar Conexão TMDB'}
+              {testingTarget === 'tmdb' ? tx('Testando TMDB...', 'Testing TMDB...', 'Probando TMDB...') : tx('Testar Conexão TMDB', 'Test TMDB Connection', 'Probar conexión TMDB')}
             </button>
             <button
               type="button"
@@ -132,7 +137,7 @@ export function AdminApiSourcesTab({
               className="h-9 px-3.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-semibold text-slate-300 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Restaurar Padrões
+              {tx('Restaurar Padrões', 'Restore Defaults', 'Restaurar valores predeterminados')}
             </button>
           </div>
         </div>
@@ -194,7 +199,7 @@ export function AdminApiSourcesTab({
         <section className="rounded-2xl bg-[#0c1224] border border-white/10 p-6 space-y-4">
           <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
             <Globe className="w-4 h-4 text-sky-400" />
-            Endpoints & Parâmetros do TMDB
+            {tx('Endpoints & Parâmetros do TMDB', 'TMDB Endpoints & Parameters', 'Endpoints y parámetros de TMDB')}
           </h2>
 
           <div>
@@ -290,7 +295,7 @@ export function AdminApiSourcesTab({
             <div>
               <p className="text-xs font-semibold text-white">Incluir resultados adultos (+18)</p>
               <p className="text-[11px] text-slate-400">
-                Quando desativado (recomendado), filtra conteúdo adulto nas buscas do TMDB.
+                {tx('Quando desativado (recomendado), filtra conteúdo adulto nas buscas do TMDB.', 'When disabled (recommended), adult content is filtered from TMDB searches.', 'Cuando está desactivado (recomendado), se filtra el contenido adulto en las búsquedas de TMDB.')}
               </p>
             </div>
             <input
@@ -540,7 +545,7 @@ export function AdminApiSourcesTab({
           className="h-11 px-6 rounded-xl text-sm font-semibold text-white cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
           style={{ backgroundColor: 'var(--ms-accent)' }}
         >
-          {saving ? 'Salvando Fontes de API...' : 'Salvar Fontes de API'}
+          {saving ? tx('Salvando Fontes de API...', 'Saving API Sources...', 'Guardando fuentes API...') : tx('Salvar Fontes de API', 'Save API Sources', 'Guardar fuentes API')}
         </button>
       </div>
     </form>
