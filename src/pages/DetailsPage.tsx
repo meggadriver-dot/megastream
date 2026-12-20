@@ -16,6 +16,7 @@ import type { MediaDetail, MediaType, SeasonDetail } from '../../shared/types';
 import { MediaRow } from '../components/MediaRow';
 import { useAuth } from '../contexts/AuthContext';
 import { apiRequest } from '../services/apiClient';
+import { translate } from '../i18n';
 import { useAuth } from '../contexts/AuthContext';
 
 interface DetailsPageProps {
@@ -26,6 +27,7 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
   const { id } = useParams<{ id: string }>();
   const { isFavorite, toggleFavorite, activeProfile, profile } = useAuth();
   const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
+  const tr = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const [detail, setDetail] = useState<MediaDetail | null>(null);
   const [selectedSeason, setSelectedSeason] = useState<number>(1);
   const [seasonDetail, setSeasonDetail] = useState<SeasonDetail | null>(null);
@@ -91,14 +93,14 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
   if (!detail) {
     return (
       <div className="ms-glass rounded-2xl p-8 text-center space-y-3">
-        <h1 className="font-display text-xl font-bold text-white">Conteúdo não encontrado</h1>
-        <p className="text-sm text-slate-400">Verifique o endereço ou explore o catálogo disponível.</p>
+        <h1 className="font-display text-xl font-bold text-white">{tr('details.notFound')}</h1>
+        <p className="text-sm text-slate-400">{tr('details.notFoundHelp')}</p>
         <Link
           to="/explore"
           className="inline-block px-5 py-2.5 rounded-xl text-sm font-semibold text-white"
           style={{ backgroundColor: 'var(--ms-accent)' }}
         >
-          Explorar catálogo
+          {tr('details.explore')}
         </Link>
       </div>
     );
@@ -115,7 +117,7 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
         await navigator.share({ title: detail.title, url: shareUrl });
       } else {
         await navigator.clipboard.writeText(shareUrl);
-        setShareFeedback('Link copiado');
+        setShareFeedback(tr('details.copied'));
         setTimeout(() => setShareFeedback(null), 2500);
       }
     } catch {
@@ -183,7 +185,7 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
 
               {detail.originalTitle && detail.originalTitle !== detail.title && (
                 <p className="text-xs sm:text-sm text-slate-400">
-                  Título original: {detail.originalTitle}
+                  {tr('details.originalTitle')} {detail.originalTitle}
                 </p>
               )}
 
@@ -202,7 +204,7 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
                   style={{ backgroundColor: 'var(--ms-accent)' }}
                 >
                   <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                  Assistir Agora
+                  {tr('details.watchNow')}
                 </Link>
 
                 <button
@@ -222,12 +224,12 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
                   {favorited ? (
                     <>
                       <Check className="w-4 h-4 text-sky-300" aria-hidden="true" />
-                      Na Minha Lista
+                      {tr('details.favorite')}
                     </>
                   ) : (
                     <>
                       <Bookmark className="w-4 h-4" aria-hidden="true" />
-                      Adicionar aos Favoritos
+                      {tr('details.addFavorite')}
                     </>
                   )}
                 </button>
@@ -239,7 +241,7 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
                     className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold text-sky-200 ms-glass hover:bg-white/15 cursor-pointer whitespace-nowrap"
                   >
                     <Film className="w-4 h-4" aria-hidden="true" />
-                    Ver Trailer
+                    {tr('details.trailer')}
                   </button>
                 )}
 
@@ -249,7 +251,7 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
                   className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium text-slate-200 ms-glass hover:bg-white/15 cursor-pointer whitespace-nowrap"
                 >
                   <Share2 className="w-4 h-4" aria-hidden="true" />
-                  {shareFeedback || 'Compartilhar'}
+                  {shareFeedback || tr('details.share')}
                 </button>
               </div>
             </div>
@@ -261,9 +263,9 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
       <div className="flex items-center gap-2 border-b pb-3" style={{ borderColor: 'var(--ms-border)' }} role="tablist">
         {(
           [
-            { id: 'sobre', label: 'Sobre' },
-            { id: 'elenco', label: 'Elenco e Direção' },
-            { id: 'recomendacoes', label: 'Recomendações' },
+            { id: 'sobre', label: tr('details.about') },
+            { id: 'elenco', label: tr('details.castTab') },
+            { id: 'recomendacoes', label: tr('details.recommendationsTab') },
           ] as const
         ).map((tab) => (
           <button
@@ -285,27 +287,27 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
       {activeTab === 'sobre' && (
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="ms-glass rounded-2xl p-4 space-y-1">
-            <p className="text-xs text-slate-400">Direção / Criação</p>
-            <p className="text-sm font-semibold text-white">{detail.director || 'Informação não informada'}</p>
+            <p className="text-xs text-slate-400">{tr('details.director')}</p>
+            <p className="text-sm font-semibold text-white">{detail.director || tr('details.unknown')}</p>
           </div>
           <div className="ms-glass rounded-2xl p-4 space-y-1">
-            <p className="text-xs text-slate-400">Idioma Original</p>
+            <p className="text-xs text-slate-400">{tr('details.originalLanguage')}</p>
             <p className="text-sm font-semibold text-white uppercase">{detail.originalLanguage}</p>
           </div>
           <div className="ms-glass rounded-2xl p-4 space-y-1">
-            <p className="text-xs text-slate-400">País de Origem</p>
+            <p className="text-xs text-slate-400">{tr('details.originCountry')}</p>
             <p className="text-sm font-semibold text-white">
-              {detail.originCountry?.join(', ') || 'Internacional'}
+              {detail.originCountry?.join(', ') || tr('details.international')}
             </p>
           </div>
           <div className="ms-glass rounded-2xl p-4 space-y-1">
             <p className="text-xs text-slate-400">
-              {detail.mediaType === 'tv' ? 'Temporadas' : 'Disponibilidade'}
+              {detail.mediaType === 'tv' ? tr('details.seasons') : tr('details.availability')}
             </p>
             <p className="text-sm font-semibold text-sky-300 font-mono-tabular">
               {detail.mediaType === 'tv'
-                ? `${detail.numberOfSeasons || detail.seasons?.length || 1} temporada(s)`
-                : detail.status || 'Disponível'}
+                ? `${detail.numberOfSeasons || detail.seasons?.length || 1} ${tr('details.seasonCount')}`
+                : detail.status || tr('details.available')}
             </p>
           </div>
         </section>
@@ -313,9 +315,9 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
 
       {activeTab === 'elenco' && (
         <section className="space-y-3">
-          <h2 className="font-display text-xl font-bold text-white">Elenco Principal</h2>
+          <h2 className="font-display text-xl font-bold text-white">{tr('details.mainCast')}</h2>
           {detail.cast.length === 0 ? (
-            <p className="text-sm text-slate-400">Informações de elenco indisponíveis.</p>
+            <p className="text-sm text-slate-400">{tr('details.castUnavailable')}</p>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-3">
               {detail.cast.map((actor) => (
@@ -352,12 +354,12 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="font-display text-xl font-bold text-white">
-              Temporadas e Episódios
+              {tr('details.seasonsEpisodes')}
             </h2>
             <select
               value={selectedSeason}
               onChange={(e) => setSelectedSeason(Number(e.target.value))}
-              aria-label="Selecionar temporada"
+              aria-label={tr('details.selectSeason')}
               className="h-10 px-4 rounded-xl bg-black/40 border text-sm text-white"
               style={{ borderColor: 'var(--ms-border)' }}
             >
@@ -433,8 +435,8 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
           items={detail.collection.parts}
         />
       )}
-      <MediaRow title="Recomendações" items={detail.recommendations} />
-      <MediaRow title="Títulos Semelhantes" items={detail.similar} />
+      <MediaRow title={tr('details.recommendations')} items={detail.recommendations} />
+      <MediaRow title={tr('details.similar')} items={detail.similar} />
 
       {/* YouTube Trailer Modal */}
       {trailerOpen && trailer && (
@@ -452,7 +454,7 @@ export function DetailsPage({ mediaType }: DetailsPageProps) {
               <button
                 type="button"
                 onClick={() => setTrailerOpen(false)}
-                aria-label="Fechar trailer"
+                aria-label={tr('details.closeTrailer')}
                 className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-white/10 text-slate-300 cursor-pointer"
               >
                 <X className="w-5 h-5" />
