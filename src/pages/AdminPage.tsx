@@ -110,7 +110,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     group: 'Conteúdo',
     items: [
       { id: 'catalog', label: 'Catálogo & Mídias', icon: Film },
-      { id: 'channels', label: '{tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')}', icon: Tv },
+      { id: 'channels', label: 'Canais Ao Vivo', icon: Tv },
     ],
   },
   {
@@ -128,7 +128,7 @@ const TAB_TITLES: Record<AdminTab, string> = {
   apis: 'Fontes de API, Catálogo e IA',
   players: 'Player Principal MegaStream & Personalização',
   catalog: 'Catálogo & Mídias',
-  channels: '{tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')}',
+  channels: 'Canais Ao Vivo',
   users: 'Usuários, Planos & Políticas',
   logs: 'Logs, Integrações & Diagnósticos',
 };
@@ -137,9 +137,9 @@ export function AdminPage() {
   const { firebaseUser, profile, activeProfile, signInWithGoogle, logout } = useAuth();
   const locale = (activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR').toLowerCase();
   const tx = (pt: string, en: string, es: string = pt) => locale.startsWith('en') ? en : locale.startsWith('es') ? es : pt;
-  const tabTitle = (tab: AdminTab) => ({ dashboard: tx('Dashboard Geral', 'Overview Dashboard', 'Panel general'), site: tx('Personalização do Site', 'Site Customization', 'Personalización del sitio'), apis: tx('Fontes de API, Catálogo e IA', 'API Sources, Catalog & AI', 'Fuentes API, catálogo e IA'), players: tx('Player Principal MegaStream & Personalização', 'MegaStream Main Player & Customization', 'Reproductor principal y personalización de MegaStream'), catalog: tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), channels: tx('{tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')}', 'Live Channels', 'Canales en vivo'), users: tx('Usuários, Planos & Políticas', 'Users, Plans & Policies', 'Usuarios, planes y políticas'), logs: tx('Logs, Integrações & Diagnósticos', 'Logs, Integrations & Diagnostics', 'Registros, integraciones y diagnósticos') }[tab]);
+  const tabTitle = (tab: AdminTab) => ({ dashboard: tx('Dashboard Geral', 'Overview Dashboard', 'Panel general'), site: tx('Personalização do Site', 'Site Customization', 'Personalización del sitio'), apis: tx('Fontes de API, Catálogo e IA', 'API Sources, Catalog & AI', 'Fuentes API, catálogo e IA'), players: tx('Player Principal MegaStream & Personalização', 'MegaStream Main Player & Customization', 'Reproductor principal y personalización de MegaStream'), catalog: tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), channels: tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo'), users: tx('Usuários, Planos & Políticas', 'Users, Plans & Policies', 'Usuarios, planes y políticas'), logs: tx('Logs, Integrações & Diagnósticos', 'Logs, Integrations & Diagnostics', 'Registros, integraciones y diagnósticos') }[tab]);
   const navGroupLabel = (group: string) => ({ 'Visão Geral': tx('Visão Geral', 'Overview', 'General'), 'Site & Aparência': tx('Site & Aparência', 'Site & Appearance', 'Sitio y apariencia'), 'APIs & Fontes': tx('APIs & Fontes', 'APIs & Sources', 'APIs y fuentes'), 'Conteúdo': tx('Conteúdo', 'Content', 'Contenido'), 'Acesso & Sistema': tx('Acesso & Sistema', 'Access & System', 'Acceso y sistema') }[group] || group);
-  const navItemLabel = (label: string) => ({ Dashboard: tx('Dashboard', 'Dashboard', 'Panel'), 'Personalizar Site': tx('Personalizar Site', 'Customize Site', 'Personalizar sitio'), 'Fontes de API': tx('Fontes de API', 'API Sources', 'Fuentes API'), 'Player Principal': tx('Player Principal', 'Main Player', 'Reproductor principal'), 'Catálogo & Mídias': tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), '{tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')}': tx('{tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')}', 'Live Channels', 'Canales en vivo'), 'Usuários & Políticas': tx('Usuários & Políticas', 'Users & Policies', 'Usuarios y políticas'), 'Logs & Diagnósticos': tx('Logs & Diagnósticos', 'Logs & Diagnostics', 'Registros y diagnósticos') }[label] || label);
+  const navItemLabel = (label: string) => ({ Dashboard: tx('Dashboard', 'Dashboard', 'Panel'), 'Personalizar Site': tx('Personalizar Site', 'Customize Site', 'Personalizar sitio'), 'Fontes de API': tx('Fontes de API', 'API Sources', 'Fuentes API'), 'Player Principal': tx('Player Principal', 'Main Player', 'Reproductor principal'), 'Catálogo & Mídias': tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), 'Canais Ao Vivo': tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo'), 'Usuários & Políticas': tx('Usuários & Políticas', 'Users & Policies', 'Usuarios y políticas'), 'Logs & Diagnósticos': tx('Logs & Diagnósticos', 'Logs & Diagnostics', 'Registros y diagnósticos') }[label] || label);
   const { siteConfig, applySiteConfig, applyRuntimeSettings } = useSiteConfig();
   const { themes } = useTheme();
 
@@ -1702,7 +1702,7 @@ export function AdminPage() {
                         <div className="flex items-center gap-2.5">
                           <input
                             type="color"
-                            aria-label="{tx('Seletor visual da cor principal', 'Primary color picker', 'Selector del color principal')}"
+                            aria-label={tx('Seletor visual da cor principal', 'Primary color picker', 'Selector del color principal')}
                             value={
                               siteDraft.accentColorHex
                                 ? `#${siteDraft.accentColorHex.replace('#', '')}`
@@ -1781,7 +1781,7 @@ export function AdminPage() {
                       {[
                         {
                           key: 'enableChannels' as const,
-                          title: 'Página de {tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo')}',
+                          title: tx('Página de Canais Ao Vivo', 'Live Channels page', 'Página de canales en vivo'),
                           desc: 'Exibe a aba Canais no menu principal.',
                         },
                         {
@@ -1835,7 +1835,7 @@ export function AdminPage() {
                             maintenanceMessage: e.target.value,
                           })
                         }
-                        placeholder="{tx('Mensagem exibida no banner quando o Modo Manutenção estiver ativo', 'Message shown in the banner while maintenance mode is enabled', 'Mensaje mostrado en el banner cuando el modo de mantenimiento está activo')}"
+                        placeholder={tx('Mensagem exibida no banner quando o Modo Manutenção estiver ativo', 'Message shown in the banner while maintenance mode is enabled', 'Mensaje mostrado en el banner cuando el modo de mantenimiento está activo')}
                         className="w-full h-10 px-3.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white"
                       />
                     </div>
