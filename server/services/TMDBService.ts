@@ -641,6 +641,7 @@ class TMDBServiceImpl {
       query,
       page,
       include_adult: includeAdult,
+      language: locale,
     };
     if (year) {
       if (mediaType === 'movie') searchParams.year = year;
