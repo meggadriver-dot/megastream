@@ -187,7 +187,7 @@ export interface PlayerBrandingConfig {
 
 export type CustomVideoSourceKind = 'api' | 'embed' | 'direct';
 
-export type CustomVideoSourceLang = 'pt' | 'sub' | 'en' | 'es' | 'auto';
+export type CustomVideoSourceLang = 'pt' | 'sub' | 'en' | 'es' | 'fr' | 'de' | 'it' | 'ja' | 'ko' | 'hi' | 'ru' | 'ar' | 'zh' | 'nl' | 'pl' | 'tr' | 'auto';
 
 export interface CustomVideoSource {
   id: string;
