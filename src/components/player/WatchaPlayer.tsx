@@ -960,9 +960,11 @@ export function WatchaPlayer({
     const hls = hlsRef.current;
     if (hls) {
       hls.audioTrack = idx;
+      // A manual choice takes precedence over profile defaults for this stream.
+      preferredHlsAudioAppliedRef.current = activeStream.streamUrl;
     }
     setCurrentHlsAudio(idx);
-  }, []);
+  }, [activeStream.streamUrl]);
 
   const handleUploadLocalSubtitle = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
