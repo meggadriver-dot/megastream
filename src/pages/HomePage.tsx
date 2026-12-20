@@ -42,7 +42,7 @@ export function HomePage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    apiRequest<HomeCatalogPayload>('/api/catalog/home')
+    apiRequest<HomeCatalogPayload>(`/api/catalog/home?locale=${encodeURIComponent(locale)}`)
       .then((res) => {
         if (!active) return;
         setData(res);
@@ -58,7 +58,7 @@ export function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [locale]);
 
   const heroPool = data?.trending?.slice(0, 5) ?? [];
   const featured = heroPool[heroIdx] ?? data?.featured ?? null;
