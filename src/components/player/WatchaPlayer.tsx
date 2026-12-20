@@ -400,7 +400,7 @@ export function WatchaPlayer({
   // Auto-enable subtitles in preferred language when configured by Admin
   useEffect(() => {
     if (
-      !autoEnableSubtitles ||
+      (!autoEnableSubtitles && (!preferredSubtitleLanguage || preferredSubtitleLanguage === 'auto')) ||
       allSubtitles.length === 0 ||
       autoSubAppliedForUrlRef.current === streamUrl ||
       userToggledSubRef.current === streamUrl
