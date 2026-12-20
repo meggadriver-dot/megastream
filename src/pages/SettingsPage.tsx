@@ -17,9 +17,18 @@ export function SettingsPage() {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    setLanguage(activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR');
+    setQuality(activeProfile?.preferredQuality || '1080p');
     setAudioLanguage(activeProfile?.preferredAudioLanguage || 'pt');
     setSubtitleLanguage(activeProfile?.preferredSubtitleLanguage || 'pt');
-  }, [activeProfile?.id, activeProfile?.preferredAudioLanguage, activeProfile?.preferredSubtitleLanguage]);
+  }, [
+    activeProfile?.id,
+    activeProfile?.preferredLanguage,
+    activeProfile?.preferredQuality,
+    activeProfile?.preferredAudioLanguage,
+    activeProfile?.preferredSubtitleLanguage,
+    profile?.preferredLanguage,
+  ]);
 
   const handleThemeSelect = async (nextTheme: ThemeId) => {
     setTheme(nextTheme);
@@ -46,6 +55,8 @@ export function SettingsPage() {
       );
     }
     await updatePlaybackPreferences({
+      preferredLanguage: language,
+      preferredQuality: quality,
       preferredAudioLanguage: audioLanguage,
       preferredSubtitleLanguage: subtitleLanguage,
     });
