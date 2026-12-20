@@ -30,6 +30,9 @@ test('normalizes common language aliases and regional tags', () => {
   assert.equal(normalizeMediaLanguage('eng'), 'en');
   assert.equal(normalizeMediaLanguage('es-ES'), 'es');
   assert.equal(normalizeMediaLanguage('zh-Hant'), 'zh');
+  assert.equal(normalizeMediaLanguage('pt-sub'), 'auto');
+  assert.equal(normalizeMediaLanguage('sub'), 'auto');
+  assert.equal(normalizeMediaLanguage('legendado'), 'auto');
   assert.equal(normalizeMediaLanguage(''), '');
 });
 
