@@ -48,7 +48,7 @@ export function AISmartPage() {
     try {
       const res = await apiRequest<AIRecommendationResponse>('/api/ai/recommend', {
         method: 'POST',
-        body: JSON.stringify({ prompt: query, mediaType }),
+        body: JSON.stringify({ prompt: query, mediaType, locale }),
       });
       setResult(res);
     } catch (err) {
