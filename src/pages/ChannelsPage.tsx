@@ -52,7 +52,7 @@ const DEFAULT_CATEGORIES: Array<'Todos' | ChannelCategory> = [
   'Infantil',
 ];
 
-function formatLiveTimeLabel(raw?: string): string | null {
+function formatLiveTimeLabel(raw?: string, locale = 'pt-BR'): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -68,12 +68,12 @@ function formatLiveTimeLabel(raw?: string): string | null {
       dt.getFullYear() === now.getFullYear() &&
       dt.getMonth() === now.getMonth() &&
       dt.getDate() === now.getDate();
-    const timeStr = dt.toLocaleTimeString('pt-BR', {
+    const timeStr = dt.toLocaleTimeString(locale, {
       hour: '2-digit',
       minute: '2-digit',
     });
     if (sameDay) return timeStr;
-    const dateStr = dt.toLocaleDateString('pt-BR', {
+    const dateStr = dt.toLocaleDateString(locale, {
       day: '2-digit',
       month: '2-digit',
     });
@@ -709,7 +709,7 @@ export function ChannelsPage() {
                         <Clock className="w-3 h-3 text-slate-500 shrink-0" aria-hidden="true" />
                         <span className="truncate">
                           {tx('A seguir:', 'Up next:', 'A continuación:')} {ch.nextProgram.title}
-                          {formatLiveTimeLabel(ch.nextProgram.startAt)
+                          {formatLiveTimeLabel(ch.nextProgram.startAt, locale)
                             ? ` (${formatLiveTimeLabel(ch.nextProgram.startAt)})`
                             : ''}
                         </span>
@@ -735,7 +735,7 @@ export function ChannelsPage() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredGames.map((game) => {
-              const startLabel = formatLiveTimeLabel(game.startTime);
+              const startLabel = formatLiveTimeLabel(game.startTime, locale);
               return (
                 <article
                   key={game.id}
@@ -844,7 +844,7 @@ export function ChannelsPage() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredEvents.map((ev) => {
-            const startLabel = formatLiveTimeLabel(ev.startTime);
+            const startLabel = formatLiveTimeLabel(ev.startTime, locale);
             return (
               <article
                 key={ev.id}
