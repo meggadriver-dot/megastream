@@ -100,7 +100,7 @@ export function HistoryPage() {
                     style={{ backgroundColor: 'var(--ms-accent)' }}
                   >
                     <Play className="w-4 h-4 fill-current" />
-                    Retomar ({Math.round(item.progressPercent)}%)
+                    {tx('Retomar', 'Resume', 'Continuar')} ({Math.round(item.progressPercent)}%)
                   </Link>
 
                   <button
