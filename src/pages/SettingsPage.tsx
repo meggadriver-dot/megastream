@@ -3,10 +3,12 @@ import { Bell, Check, Globe, Lock, Palette, Shield, Sliders } from 'lucide-react
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import type { ThemeId } from '../../shared/types';
+import { translate } from '../i18n';
 
 export function SettingsPage() {
   const { theme, setTheme, themes } = useTheme();
   const { profile, firebaseUser, activeProfile, updatePreferences, updatePlaybackPreferences } = useAuth();
+  const t = (key: Parameters<typeof translate>[1]) => translate(language, key);
 
   const [language, setLanguage] = useState(profile?.preferredLanguage || 'pt-BR');
   const [quality, setQuality] = useState(profile?.preferredQuality || '1080p');
@@ -35,7 +37,7 @@ export function SettingsPage() {
     if (firebaseUser) {
       await updatePreferences({ preferredTheme: nextTheme });
     }
-    setSavedNotice('Tema visual aplicado.');
+    setSavedNotice(t('settings.themeApplied'));
     setTimeout(() => setSavedNotice(null), 2000);
   };
 
@@ -60,7 +62,7 @@ export function SettingsPage() {
       preferredAudioLanguage: audioLanguage,
       preferredSubtitleLanguage: subtitleLanguage,
     });
-    setSavedNotice('Preferências salvas com sucesso.');
+    setSavedNotice(t('settings.saved'));
     setTimeout(() => setSavedNotice(null), 2500);
   };
 
@@ -148,13 +150,13 @@ export function SettingsPage() {
           </div>
 
           <div>
-            <label htmlFor="pref-audio-language" className="block text-xs font-medium text-slate-300 mb-1.5">Idioma preferencial do áudio</label>
+            <label htmlFor="pref-audio-language" className="block text-xs font-medium text-slate-300 mb-1.5">{{t('settings.audioLanguage')}}</label>
             <select id="pref-audio-language" value={audioLanguage} onChange={(e) => setAudioLanguage(e.target.value)} className="w-full h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white" style={{ borderColor: 'var(--ms-border)' }}>
               <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="ru">Русский</option><option value="ar">العربية</option><option value="zh">中文</option><option value="nl">Nederlands</option><option value="pl">Polski</option><option value="tr">Türkçe</option><option value="original">Idioma original</option><option value="auto">Automático</option>
             </select>
           </div>
           <div>
-            <label htmlFor="pref-subtitle-language" className="block text-xs font-medium text-slate-300 mb-1.5">Idioma preferencial das legendas</label>
+            <label htmlFor="pref-subtitle-language" className="block text-xs font-medium text-slate-300 mb-1.5">{{t('settings.subtitleLanguage')}}</label>
             <select id="pref-subtitle-language" value={subtitleLanguage} onChange={(e) => setSubtitleLanguage(e.target.value)} className="w-full h-11 px-3.5 rounded-xl bg-black/40 border text-sm text-white" style={{ borderColor: 'var(--ms-border)' }}>
               <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="ru">Русский</option><option value="ar">العربية</option><option value="zh">中文</option><option value="nl">Nederlands</option><option value="pl">Polski</option><option value="tr">Türkçe</option><option value="off">Desativadas</option><option value="auto">Automático</option>
             </select>
@@ -182,8 +184,8 @@ export function SettingsPage() {
             <span className="flex items-center gap-3">
               <Bell className="w-4 h-4 text-sky-400" />
               <span>
-                <span className="block text-sm font-semibold text-white">Notificações de Lançamentos</span>
-                <span className="block text-xs text-slate-400">Receber avisos de novos episódios e filmes populares</span>
+                <span className="block text-sm font-semibold text-white">{{t('settings.notifications')}}</span>
+                <span className="block text-xs text-slate-400">{{t('settings.notificationsDescription')}}</span>
               </span>
             </span>
             <input
@@ -198,8 +200,8 @@ export function SettingsPage() {
             <span className="flex items-center gap-3">
               <Shield className="w-4 h-4 text-sky-400" />
               <span>
-                <span className="block text-sm font-semibold text-white">Controle Parental</span>
-                <span className="block text-xs text-slate-400">Ocultar títulos adultos ou com classificação restrita nas buscas</span>
+                <span className="block text-sm font-semibold text-white">{{t('settings.parental')}}</span>
+                <span className="block text-xs text-slate-400">{{t('settings.parentalDescription')}}</span>
               </span>
             </span>
             <input
