@@ -14,7 +14,7 @@ export function PlansPage() {
     monthly: tx('Mensal', 'Monthly', 'Mensual'),
     quarterly: tx('Trimestral', 'Quarterly', 'Trimestral'),
     annual: tx('Anual', 'Annual', 'Anual'),
-  }[id] || fallback);
+  } as Record<string, string>)[id] || fallback);
   const planSubtitle = (id: string, fallback: string) => ({
     monthly: tx('Flexibilidade total para começar', 'Full flexibility to get started', 'Flexibilidad total para empezar'),
     quarterly: tx('Mais popular · Melhor custo-benefício', 'Most popular · Best value', 'Más popular · Mejor relación calidad-precio'),
@@ -38,7 +38,7 @@ export function PlansPage() {
     'Todos os 5 temas exclusivos desbloqueados': tx('Todos os 5 temas exclusivos desbloqueados', 'All 5 exclusive themes unlocked', 'Los 5 temas exclusivos desbloqueados'),
     'Suporte prioritário e canais autorizados ao vivo': tx('Suporte prioritário e canais autorizados ao vivo', 'Priority support and authorized live channels', 'Soporte prioritario y canales en vivo autorizados'),
     'Controle parental e múltiplos perfis de acesso': tx('Controle parental e múltiplos perfis de acesso', 'Parental controls and multiple user profiles', 'Control parental y múltiples perfiles de acceso'),
-  }[benefit] || benefit);
+  } as Record<string, string>)[benefit] || benefit);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [subscription, setSubscription] = useState<SubscriptionRecord | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
