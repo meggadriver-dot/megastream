@@ -1246,10 +1246,10 @@ export function WatchaPlayer({
         : '';
 
   const aspectLabels: Record<AspectMode, string> = {
-    contain: 'Padrão (Ajustar)',
-    cover: 'Preencher (Zoom)',
-    fill: 'Esticar Tela',
-    cinema: 'Cinema 21:9',
+    contain: tx('Padrão (Ajustar)', 'Fit', 'Ajustar'),
+    cover: tx('Preencher (Zoom)', 'Fill (Zoom)', 'Rellenar (zoom)'),
+    fill: tx('Esticar Tela', 'Stretch', 'Estirar'),
+    cinema: tx('Cinema 21:9', 'Cinema 21:9', 'Cine 21:9'),
   };
 
   const currentQualityLabel =
@@ -1566,7 +1566,7 @@ export function WatchaPlayer({
             <div
               ref={seekBarRef}
               role="slider"
-              aria-label="Linha do tempo do vídeo"
+              aria-label={tx('Linha do tempo do vídeo', 'Video timeline', 'Línea de tiempo del vídeo')}
               aria-valuemin={0}
               aria-valuemax={Math.round(duration)}
               aria-valuenow={Math.round(currentTime)}
@@ -1832,7 +1832,7 @@ export function WatchaPlayer({
           <div className="absolute bottom-20 right-4 sm:bottom-24 sm:right-6 z-[25] rounded-2xl bg-[#070b18]/92 backdrop-blur-xl border border-white/15 p-3 shadow-2xl flex items-center gap-3 max-w-[min(90%,340px)]">
             <div className="min-w-0">
               <p className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400">
-                {nextEpisode.isNewSeason ? 'Próxima Temporada' : 'Próximo Episódio'} · T
+                {nextEpisode.isNewSeason ? tx('Próxima Temporada', 'Next Season', 'Próxima temporada') : tx('Próximo Episódio', 'Next Episode', 'Próximo episodio')} · T
                 {nextEpisode.seasonNumber}·E{nextEpisode.episodeNumber}
               </p>
               <p className="text-xs font-bold text-white truncate">{nextEpisode.title}</p>
@@ -1845,7 +1845,7 @@ export function WatchaPlayer({
               style={{ backgroundColor: accentColor }}
             >
               <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
-              Pular para Próximo
+              {tx('Pular para Próximo', 'Skip to Next', 'Saltar al siguiente')}
             </button>
           </div>
         )}
@@ -1854,7 +1854,7 @@ export function WatchaPlayer({
       {activePopover === 'audio' && (
         <div
           role="dialog"
-          aria-label="Selecionar idioma e áudio"
+          aria-label={tx('Selecionar idioma e áudio', 'Select audio and language', 'Seleccionar audio e idioma')}
           className={`${
             isFullscreen
               ? 'absolute bottom-16 right-4 w-72 max-h-[75%]'
@@ -1865,16 +1865,16 @@ export function WatchaPlayer({
             <div>
               <span className="text-xs font-bold text-white flex items-center gap-1.5">
                 <Languages className="w-3.5 h-3.5" style={{ color: accentColor }} />
-                Idioma Disponível
+                {tx('Idioma Disponível', 'Available Audio', 'Audio disponible')}
               </span>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Escolha o idioma de reprodução
+                {tx('Escolha o idioma de reprodução', 'Choose playback language', 'Elige el idioma de reproducción')}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setActivePopover('none')}
-              aria-label="Fechar menu de idioma"
+              aria-label={tx('Fechar menu de idioma', 'Close language menu', 'Cerrar menú de idioma')}
               className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -1934,7 +1934,7 @@ export function WatchaPlayer({
       {activePopover === 'subtitles' && (
         <div
           role="dialog"
-          aria-label="Configurações de legenda"
+          aria-label={tx('Configurações de legenda', 'Subtitle settings', 'Configuración de subtítulos')}
           className={`${
             isFullscreen
               ? 'absolute bottom-16 right-4 w-80 max-h-[78%]'
@@ -2131,7 +2131,7 @@ export function WatchaPlayer({
       {activePopover === 'settings' && (
         <div
           role="dialog"
-          aria-label="Configurações avançadas do player"
+          aria-label={tx('Configurações avançadas do player', 'Advanced player settings', 'Configuración avanzada del reproductor')}
           className={`${
             isFullscreen
               ? 'absolute bottom-16 right-4 w-72 max-h-[75%]'
@@ -2148,7 +2148,7 @@ export function WatchaPlayer({
                 <button
                   type="button"
                   onClick={() => setActivePopover('none')}
-                  aria-label="Fechar configurações"
+                  aria-label={tx('Fechar configurações', 'Close settings', 'Cerrar ajustes')}
                   className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -2162,7 +2162,7 @@ export function WatchaPlayer({
               >
                 <span className="flex items-center gap-2 font-semibold">
                   <Tv className="w-3.5 h-3.5 text-slate-300" />
-                  Qualidade
+                  {tx('Qualidade', 'Quality', 'Calidad')}
                 </span>
                 <span className="text-slate-300 flex items-center gap-1 font-mono-tabular">
                   {currentQualityLabel}
@@ -2177,7 +2177,7 @@ export function WatchaPlayer({
               >
                 <span className="flex items-center gap-2 font-semibold">
                   <Gauge className="w-3.5 h-3.5 text-slate-300" />
-                  Velocidade
+                  {tx('Velocidade', 'Speed', 'Velocidad')}
                 </span>
                 <span className="text-slate-300 flex items-center gap-1 font-mono-tabular">
                   {playbackRate === 1 ? 'Normal' : `${playbackRate}x`}
@@ -2192,7 +2192,7 @@ export function WatchaPlayer({
               >
                 <span className="flex items-center gap-2 font-semibold">
                   <RectangleHorizontal className="w-3.5 h-3.5 text-slate-300" />
-                  Proporção
+                  {tx('Proporção', 'Aspect Ratio', 'Proporción')}
                 </span>
                 <span className="text-slate-300 flex items-center gap-1">
                   {aspectLabels[aspectMode]}
@@ -2208,13 +2208,13 @@ export function WatchaPlayer({
                 >
                   <span className="flex items-center gap-2 font-semibold">
                     <FastForward className="w-3.5 h-3.5 text-slate-300" />
-                    Auto-próximo episódio
+                    {tx('Auto-próximo episódio', 'Auto-play next episode', 'Reproducir automáticamente el siguiente episodio')}
                   </span>
                   <span
                     className="font-semibold"
                     style={{ color: autoNextEnabled ? accentColor : '#94a3b8' }}
                   >
-                    {autoNextEnabled ? 'Ativo' : 'Desativado'}
+                    {autoNextEnabled ? tx('Ativo', 'On', 'Activo') : tx('Desativado', 'Off', 'Desactivado')}
                   </span>
                 </button>
               )}
@@ -2226,7 +2226,7 @@ export function WatchaPlayer({
               >
                 <span className="flex items-center gap-2 font-semibold">
                   <Cast className="w-3.5 h-3.5 text-slate-300" />
-                  Transmitir para TV & Apps
+                  {tx('Transmitir para TV & Apps', 'Cast to TV & Apps', 'Transmitir a TV y aplicaciones')}
                 </span>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
               </button>
@@ -2438,7 +2438,7 @@ export function WatchaPlayer({
                   setCastStatusMsg(null);
                   setActivePopover('none');
                 }}
-                aria-label="Fechar reprodução na TV"
+                aria-label={tx('Fechar reprodução na TV', 'Close TV casting', 'Cerrar transmisión a TV')}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
