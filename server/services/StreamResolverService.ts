@@ -750,11 +750,10 @@ class StreamResolverServiceImpl {
         return null;
       }
 
-      const isPt = (langHint || '').toLowerCase().startsWith('pt');
       return {
         streamUrl: probe.finalUrl || rawUrl,
         streamKind: probe.kind,
-        audioLabel: isPt ? 'Dublado' : 'Legendado',
+        audioLabel: 'Idioma não informado',
         posterUrl: payload.videoImage || null,
         referer: probe.sendReferer ? `${parsed.origin}/` : '',
         origin: probe.sendReferer ? parsed.origin : '',
@@ -3586,7 +3585,7 @@ class StreamResolverServiceImpl {
       const effectiveLang =
         opts.hasExplicitLang && opts.langHint && opts.langHint !== 'auto'
           ? opts.langHint
-          : detectedLangCode || opts.langHint || 'auto';
+          : detectedLangCode || 'auto';
       return formatSourceLanguageOptionLabel(opts.sourceName, effectiveLang);
     };
 
