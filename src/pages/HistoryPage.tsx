@@ -66,7 +66,7 @@ export function HistoryPage() {
                       {item.title}
                     </h2>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 font-mono-tabular">
-                      <span>{item.mediaType === 'tv' ? 'Série' : 'Filme'}</span>
+                      <span>{item.mediaType === 'tv' ? tx('Série', 'Series', 'Serie') : tx('Filme', 'Movie', 'Película')}</span>
                       <span aria-hidden="true">·</span>
                       <span>TMDB #{item.tmdbId}</span>
                       {item.seasonNumber ? (
@@ -78,7 +78,7 @@ export function HistoryPage() {
                         </>
                       ) : null}
                       <span aria-hidden="true">·</span>
-                      <span>{new Date(item.watchedAt).toLocaleDateString('pt-BR')}</span>
+                      <span>{new Date(item.watchedAt).toLocaleDateString(locale.startsWith('en') ? 'en-US' : locale.startsWith('es') ? 'es-ES' : 'pt-BR')}</span>
                     </div>
 
                     <div className="w-48 max-w-full h-1.5 rounded-full bg-white/10 overflow-hidden mt-1.5">
