@@ -35,7 +35,7 @@ interface AppShellProps {
 export function AppShell({ children, hideChrome = false }: AppShellProps) {
   const { firebaseUser, profile, activeProfile, openProfileGate } = useAuth();
   const locale = activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR';
-  const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
+  const tr = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const { siteConfig, runtimeSettings } = useSiteConfig();
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<MediaItem[]>([]);
@@ -124,25 +124,25 @@ export function AppShell({ children, hideChrome = false }: AppShellProps) {
     firebaseUser?.email?.toLowerCase() === 'meggadriver@gmail.com';
 
   const desktopNavItems = [
-    { to: '/', label: t('nav.home'), icon: Home },
-    { to: '/explore', label: t('nav.explore'), icon: Compass },
-    { to: '/favorites', label: t('nav.list'), icon: Bookmark },
-    { to: '/history', label: t('nav.history'), icon: History },
-    ...(siteConfig.enableChannels ? [{ to: '/channels', label: t('nav.channels'), icon: Tv }] : []),
-    ...(siteConfig.enableAiPage ? [{ to: '/ai', label: t('nav.ai'), icon: Bot }] : []),
-    ...(siteConfig.enablePlansPage ? [{ to: '/plans', label: t('nav.plans'), icon: Crown }] : []),
-    { to: '/profile', label: t('nav.profile'), icon: User },
-    { to: '/settings', label: t('nav.settings'), icon: Settings },
+    { to: '/', label: tr('nav.home'), icon: Home },
+    { to: '/explore', label: tr('nav.explore'), icon: Compass },
+    { to: '/favorites', label: tr('nav.list'), icon: Bookmark },
+    { to: '/history', label: tr('nav.history'), icon: History },
+    ...(siteConfig.enableChannels ? [{ to: '/channels', label: tr('nav.channels'), icon: Tv }] : []),
+    ...(siteConfig.enableAiPage ? [{ to: '/ai', label: tr('nav.ai'), icon: Bot }] : []),
+    ...(siteConfig.enablePlansPage ? [{ to: '/plans', label: tr('nav.plans'), icon: Crown }] : []),
+    { to: '/profile', label: tr('nav.profile'), icon: User },
+    { to: '/settings', label: tr('nav.settings'), icon: Settings },
   ];
 
   const mobileBottomTabs = [
-    { to: '/', label: t('nav.home'), icon: Home },
-    { to: '/explore', label: t('nav.explore'), icon: Compass },
-    { to: '/favorites', label: t('nav.list'), icon: Bookmark },
+    { to: '/', label: tr('nav.home'), icon: Home },
+    { to: '/explore', label: tr('nav.explore'), icon: Compass },
+    { to: '/favorites', label: tr('nav.list'), icon: Bookmark },
     ...(siteConfig.enableChannels
-      ? [{ to: '/channels', label: t('nav.channels'), icon: Tv }]
-      : [{ to: '/history', label: t('nav.history'), icon: History }]),
-    { to: '/profile', label: t('nav.profile'), icon: User },
+      ? [{ to: '/channels', label: tr('nav.channels'), icon: Tv }]
+      : [{ to: '/history', label: tr('nav.history'), icon: History }]),
+    { to: '/profile', label: tr('nav.profile'), icon: User },
   ];
 
   return (
@@ -160,7 +160,7 @@ export function AppShell({ children, hideChrome = false }: AppShellProps) {
       {/* Desktop Left Glassmorphic Sidebar */}
       <aside
         className="hidden md:flex md:flex-col md:w-60 lg:w-64 md:fixed md:inset-y-0 md:left-0 z-30 ms-glass border-r"
-        aria-label={t('nav.explore')}
+        aria-label={tr('nav.home')}
       >
         <div className="h-16 px-5 flex items-center border-b" style={{ borderColor: 'var(--ms-border)' }}>
           <Link to="/" className="focus-visible:outline-2 focus-visible:outline-blue-400 rounded-lg">
@@ -200,7 +200,7 @@ export function AppShell({ children, hideChrome = false }: AppShellProps) {
                 className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all whitespace-nowrap text-sky-300 hover:text-white hover:bg-white/5"
               >
                 <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{t('nav.admin')}</span>
+                <span>{tr('nav.admin')}</span>
               </NavLink>
             </div>
           )}
@@ -247,8 +247,8 @@ export function AppShell({ children, hideChrome = false }: AppShellProps) {
                   if (e.target.value.trim().length >= 2) setSearchOpen(true);
                   else setSearchOpen(false);
                 }}
-                placeholder={t('search.placeholder')}
-                aria-label={t('search.label')}
+                placeholder={tr('search.placeholder')}
+                aria-label={tr('search.label')}
                 className="w-full h-10 pl-10 pr-4 rounded-xl bg-black/35 border text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400/60"
                 style={{ borderColor: 'var(--ms-border)' }}
               />
@@ -260,10 +260,10 @@ export function AppShell({ children, hideChrome = false }: AppShellProps) {
                 style={{ borderColor: 'var(--ms-border)' }}
               >
                 {searchLoading ? (
-                  <div className="px-4 py-4 text-xs text-slate-400">{t('search.loading')}</div>
+                  <div className="px-4 py-4 text-xs text-slate-400">{tr('search.loading')}</div>
                 ) : searchResults.length === 0 ? (
                   <div className="px-4 py-4 text-xs text-slate-400">
-                    {t('search.empty')}
+                    {tr('search.empty')}
                   </div>
                 ) : (
                   <ul className="divide-y divide-white/5 max-h-[380px] overflow-y-auto">
