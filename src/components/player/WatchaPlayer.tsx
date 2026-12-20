@@ -2329,7 +2329,7 @@ export function WatchaPlayer({
                               : 'text-slate-300 hover:bg-white/10'
                           }`}
                         >
-                          <span>{tx(`Alternativa (#{bIdx + 2})`, `Alternative (#{bIdx + 2})`, `Alternativa (#{bIdx + 2})`)}</span>
+                          <span>{tx('Alternativa', 'Alternative', 'Alternativa')} (#{bIdx + 2})</span>
                           {selectedBackup && (
                             <Check className="w-3.5 h-3.5" style={{ color: accentColor }} />
                           )}
