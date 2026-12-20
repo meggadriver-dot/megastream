@@ -58,17 +58,17 @@ export function FavoritesPage() {
         <div className="ms-glass rounded-3xl p-10 text-center space-y-4">
           <Bookmark className="w-10 h-10 text-sky-400 mx-auto" />
           <h2 className="font-display text-lg font-bold text-white">
-            Sua lista está vazia
+            {tx('Sua lista está vazia', 'Your list is empty', 'Tu lista está vacía')}
           </h2>
           <p className="text-sm text-slate-400 max-w-md mx-auto">
-            Explore filmes e séries do catálogo TMDB e toque no ícone de marcador para salvar seus favoritos aqui.
+            {tx('Explore filmes e séries do catálogo TMDB e toque no ícone de marcador para salvar seus favoritos aqui.', 'Explore movies and series in the TMDB catalog and tap the bookmark icon to save favorites here.', 'Explora películas y series del catálogo TMDB y toca el icono de marcador para guardar tus favoritos aquí.')}
           </p>
           <Link
             to="/explore"
             className="inline-block px-5 py-2.5 rounded-xl text-sm font-semibold text-white"
             style={{ backgroundColor: 'var(--ms-accent)' }}
           >
-            Explorar catálogo
+            {tx('Explorar catálogo', 'Explore catalog', 'Explorar catálogo')}
           </Link>
         </div>
       ) : (
