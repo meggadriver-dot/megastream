@@ -81,7 +81,7 @@ export function ProfilePage() {
     },
     {
       to: '/favorites',
-      label: 'Minha Lista',
+      label: tx('Minha Lista', 'My List', 'Mi Lista'),
       sub: `${favorites.length} ${tx('títulos salvos', 'saved titles', 'títulos guardados')}`,
       icon: Bookmark,
     },
