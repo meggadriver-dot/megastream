@@ -45,6 +45,10 @@ export function SettingsPage() {
         JSON.stringify({ language, quality, notifications, parentalControl })
       );
     }
+    await updatePlaybackPreferences({
+      preferredAudioLanguage: audioLanguage,
+      preferredSubtitleLanguage: subtitleLanguage,
+    });
     setSavedNotice('Preferências salvas com sucesso.');
     setTimeout(() => setSavedNotice(null), 2500);
   };
