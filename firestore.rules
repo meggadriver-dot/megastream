@@ -116,12 +116,12 @@ service cloud.firestore {
       return data.keys().hasAll([
           'id', 'userId', 'name', 'avatarId', 'avatarUrl', 'hasPin',
           'isKids', 'preferredTheme', 'preferredLanguage', 'preferredQuality',
-          'preferredAudioLanguage', 'preferredSubtitleLanguage',
           'autoplayNext', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'id', 'userId', 'name', 'avatarId', 'avatarUrl', 'hasPin', 'pinHash',
           'isKids', 'preferredTheme', 'preferredLanguage', 'preferredQuality',
+          'preferredAudioLanguage', 'preferredSubtitleLanguage',
           'autoplayNext', 'createdAt', 'updatedAt'
         ])
         && data.id is string && data.id == profileId && isValidId(data.id)
