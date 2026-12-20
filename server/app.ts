@@ -258,7 +258,9 @@ export function createApiApp(): Express {
     try {
       const id = normalizeTmdbId(req.params.id);
       if (!id) return res.status(400).json({ error: 'ID TMDB de filme inválido.' });
-      const detail = await TMDBService.getDetail(id, 'movie');
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const detail = await TMDBService.getDetail(id, 'movie', locale);
       if (!detail) return res.status(404).json({ error: 'Filme não encontrado.' });
       res.json(detail);
     } catch (err) {
@@ -270,7 +272,9 @@ export function createApiApp(): Express {
     try {
       const id = normalizeTmdbId(req.params.id);
       if (!id) return res.status(400).json({ error: 'ID TMDB inválido.' });
-      const detail = await TMDBService.getDetail(id, 'movie');
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const detail = await TMDBService.getDetail(id, 'movie', locale);
       res.json({ items: detail?.recommendations ?? [] });
     } catch (err) {
       next(err);
@@ -306,7 +310,9 @@ export function createApiApp(): Express {
     try {
       const id = normalizeTmdbId(req.params.id);
       if (!id) return res.status(400).json({ error: 'ID TMDB de série inválido.' });
-      const detail = await TMDBService.getDetail(id, 'tv');
+      const requestedLocale = typeof req.query.locale === 'string' ? req.query.locale : '';
+      const locale = ['pt-BR', 'en-US', 'es-ES'].includes(requestedLocale) ? requestedLocale : undefined;
+      const detail = await TMDBService.getDetail(id, 'tv', locale);
       if (!detail) return res.status(404).json({ error: 'Série não encontrada.' });
       res.json(detail);
     } catch (err) {
