@@ -41,7 +41,7 @@ import {
   pickNextPlayableCandidate,
   shouldAutoRetryMutedOnPlayError,
 } from '../../../shared/playerFailover';
-import { getCustomSourceLangMeta } from '../../../shared/playerUrl';
+import { getCustomSourceLangMeta, normalizeMediaLanguage } from '../../../shared/playerUrl';
 import { convertSrtToVtt, parseVttCues, type VttCueItem } from '../../../shared/subtitleUtils';
 import type {
   IframeSandboxPolicy,
@@ -400,12 +400,11 @@ export function WatchaPlayer({
       return;
     }
     autoSubAppliedForUrlRef.current = streamUrl;
+    const preferredCode = normalizeMediaLanguage(preferredLang);
     const preferredTrack =
-      preferredLang === 'en'
-        ? allSubtitles.find((s) => s.lang === 'eng') || allSubtitles[0]
-        : allSubtitles.find((s) => s.lang === 'pob') ||
-          allSubtitles.find((s) => s.lang === 'por') ||
-          allSubtitles[0];
+      allSubtitles.find((track) => normalizeMediaLanguage(track.lang) === preferredCode) ||
+      allSubtitles.find((track) => normalizeMediaLanguage(track.lang) === 'pt') ||
+      allSubtitles[0];
     if (preferredTrack) {
       setSelectedSubtitleId(preferredTrack.id);
     }
