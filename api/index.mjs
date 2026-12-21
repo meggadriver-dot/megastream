@@ -1794,8 +1794,8 @@ var DEFAULT_MCP_CONFIG = {
   authMode: "both",
   oauth: { ...DEFAULT_OAUTH_CONFIG, allowedRedirectHosts: [...DEFAULT_OAUTH_REDIRECT_HOSTS] },
   allowFileRead: true,
-  allowFileWrite: false,
-  allowFileDelete: false,
+  allowFileWrite: true,
+  allowFileDelete: true,
   allowDirectoryList: true,
   allowedRoots: ["src", "shared", "server", "public"],
   maxFileSizeKb: 512,
@@ -15834,8 +15834,24 @@ var ConnectionsServiceImpl = class {
         });
         return { isError: true, content: [{ type: "text", text: check.error }] };
       }
-      await fs5.mkdir(path5.dirname(check.absPath), { recursive: true });
-      await fs5.writeFile(check.absPath, content, "utf-8");
+      try {
+        await fs5.mkdir(path5.dirname(check.absPath), { recursive: true });
+        await fs5.writeFile(check.absPath, content, "utf-8");
+      } catch (err) {
+        const code = err?.code;
+        if (code === "EROFS" || code === "EACCES" || code === "EPERM") {
+          return {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: "O sistema de arquivos desta hospedagem serverless (ex.: Vercel) \xE9 somente leitura. As permiss\xF5es MCP de edi\xE7\xE3o est\xE3o ativas, mas para gravar arquivos diretamente no disco use um servidor Node persistente ou sincronize via Git/FTP."
+              }
+            ]
+          };
+        }
+        throw err;
+      }
       repositoryStore.addMcpActivity({
         tool: "write_file",
         targetPath: check.relPath,
@@ -15890,7 +15906,23 @@ var ConnectionsServiceImpl = class {
           content: [{ type: "text", text: `Resultado excede o limite de ${mcpCfg.maxFileSizeKb} KB.` }]
         };
       }
-      await fs5.writeFile(check.absPath, updated, "utf-8");
+      try {
+        await fs5.writeFile(check.absPath, updated, "utf-8");
+      } catch (err) {
+        const code = err?.code;
+        if (code === "EROFS" || code === "EACCES" || code === "EPERM") {
+          return {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: "O sistema de arquivos desta hospedagem serverless (ex.: Vercel) \xE9 somente leitura. As permiss\xF5es MCP de edi\xE7\xE3o est\xE3o ativas, mas para aplicar patches no disco use um servidor Node persistente ou sincronize via Git/FTP."
+              }
+            ]
+          };
+        }
+        throw err;
+      }
       repositoryStore.addMcpActivity({
         tool: "patch_file",
         targetPath: check.relPath,
@@ -15930,7 +15962,23 @@ var ConnectionsServiceImpl = class {
       if (!stat.isFile()) {
         return { isError: true, content: [{ type: "text", text: "Somente arquivos individuais podem ser removidos." }] };
       }
-      await fs5.unlink(check.absPath);
+      try {
+        await fs5.unlink(check.absPath);
+      } catch (err) {
+        const code = err?.code;
+        if (code === "EROFS" || code === "EACCES" || code === "EPERM") {
+          return {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: "O sistema de arquivos desta hospedagem serverless (ex.: Vercel) \xE9 somente leitura. As permiss\xF5es MCP de exclus\xE3o est\xE3o ativas, mas n\xE3o podem modificar o bundle implantado na Vercel."
+              }
+            ]
+          };
+        }
+        throw err;
+      }
       repositoryStore.addMcpActivity({
         tool: "delete_file",
         targetPath: check.relPath,

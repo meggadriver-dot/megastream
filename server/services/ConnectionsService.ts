@@ -1010,8 +1010,24 @@ class ConnectionsServiceImpl {
         });
         return { isError: true, content: [{ type: 'text', text: check.error }] };
       }
-      await fs.mkdir(path.dirname(check.absPath), { recursive: true });
-      await fs.writeFile(check.absPath, content, 'utf-8');
+      try {
+        await fs.mkdir(path.dirname(check.absPath), { recursive: true });
+        await fs.writeFile(check.absPath, content, 'utf-8');
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM') {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: 'O sistema de arquivos desta hospedagem serverless (ex.: Vercel) é somente leitura. As permissões MCP de edição estão ativas, mas para gravar arquivos diretamente no disco use um servidor Node persistente ou sincronize via Git/FTP.',
+              },
+            ],
+          };
+        }
+        throw err;
+      }
       repositoryStore.addMcpActivity({
         tool: 'write_file',
         targetPath: check.relPath,
@@ -1067,7 +1083,23 @@ class ConnectionsServiceImpl {
           content: [{ type: 'text', text: `Resultado excede o limite de ${mcpCfg.maxFileSizeKb} KB.` }],
         };
       }
-      await fs.writeFile(check.absPath, updated, 'utf-8');
+      try {
+        await fs.writeFile(check.absPath, updated, 'utf-8');
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM') {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: 'O sistema de arquivos desta hospedagem serverless (ex.: Vercel) é somente leitura. As permissões MCP de edição estão ativas, mas para aplicar patches no disco use um servidor Node persistente ou sincronize via Git/FTP.',
+              },
+            ],
+          };
+        }
+        throw err;
+      }
       repositoryStore.addMcpActivity({
         tool: 'patch_file',
         targetPath: check.relPath,
@@ -1108,7 +1140,23 @@ class ConnectionsServiceImpl {
       if (!stat.isFile()) {
         return { isError: true, content: [{ type: 'text', text: 'Somente arquivos individuais podem ser removidos.' }] };
       }
-      await fs.unlink(check.absPath);
+      try {
+        await fs.unlink(check.absPath);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM') {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: 'O sistema de arquivos desta hospedagem serverless (ex.: Vercel) é somente leitura. As permissões MCP de exclusão estão ativas, mas não podem modificar o bundle implantado na Vercel.',
+              },
+            ],
+          };
+        }
+        throw err;
+      }
       repositoryStore.addMcpActivity({
         tool: 'delete_file',
         targetPath: check.relPath,
