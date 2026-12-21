@@ -26,6 +26,7 @@ import {
   Menu,
   Palette,
   Play,
+  Plug,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -52,7 +53,12 @@ import {
   extractPublicRuntimeSettings,
   sanitizeSystemSettings,
 } from '../../shared/systemSettingsUtils';
+import {
+  DEFAULT_CONNECTIONS_CONFIG,
+  sanitizeConnectionsConfig,
+} from '../../shared/integrationsUtils';
 import type {
+  AdminConnectionsResponse,
   AdminDashboardStats,
   AdminSecretsStatus,
   AdminSystemSettingsResponse,
@@ -60,8 +66,13 @@ import type {
   ChannelCategory,
   CustomMediaItem,
   DiagnosticResult,
+  FtpConnectionConfig,
+  FtpOperationResult,
+  IntegrationConnectionSecretsStatus,
+  IntegrationConnectionsConfig,
   IntegrationStatus,
   LiveChannel,
+  McpActivityLogEntry,
   MediaType,
   PlanId,
   PlayerConfig,
@@ -72,6 +83,7 @@ import type {
   UserProfile,
 } from '../../shared/types';
 import { AdminApiSourcesTab } from '../components/admin/AdminApiSourcesTab';
+import { AdminConnectionsTab } from '../components/admin/AdminConnectionsTab';
 import { AdminDiagnosticsTab } from '../components/admin/AdminDiagnosticsTab';
 import { AdminPlayerTab } from '../components/admin/AdminPlayerTab';
 import { AdminPoliciesPanel } from '../components/admin/AdminPoliciesPanel';
@@ -104,6 +116,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'apis', label: 'Fontes de API', icon: KeyRound },
       { id: 'players', label: 'Player Principal', icon: Play },
+      { id: 'connections', label: 'MCP & FTP (IA)', icon: Plug },
     ],
   },
   {
@@ -127,6 +140,7 @@ const TAB_TITLES: Record<AdminTab, string> = {
   site: 'Personalização do Site',
   apis: 'Fontes de API, Catálogo e IA',
   players: 'Player Principal MegaStream & Personalização',
+  connections: 'Conexões Externas (MCP & FTP)',
   catalog: 'Catálogo & Mídias',
   channels: 'Canais Ao Vivo',
   users: 'Usuários, Planos & Políticas',
@@ -152,6 +166,19 @@ export function AdminPage() {
   const [channels, setChannels] = useState<LiveChannel[]>([]);
   const [customCatalog, setCustomCatalog] = useState<CustomMediaItem[]>([]);
   const [playerConfig, setPlayerConfig] = useState<PlayerConfig | null>(null);
+  const [connectionsConfig, setConnectionsConfig] = useState<IntegrationConnectionsConfig>(
+    DEFAULT_CONNECTIONS_CONFIG
+  );
+  const [connectionsSecrets, setConnectionsSecrets] = useState<IntegrationConnectionSecretsStatus>({
+    hasMcpToken: false,
+    mcpTokenSource: 'none',
+    mcpTokenMask: '',
+    hasFtpPassword: false,
+    ftpPasswordSource: 'none',
+    ftpPasswordMask: '',
+  });
+  const [mcpEndpointUrl, setMcpEndpointUrl] = useState('');
+  const [mcpActivity, setMcpActivity] = useState<McpActivityLogEntry[]>([]);
   const [systemSettings, setSystemSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
   const [secretsStatus, setSecretsStatus] = useState<AdminSecretsStatus | null>(null);
   const [tmdbTokenInput, setTmdbTokenInput] = useState('');
@@ -238,10 +265,12 @@ export function AdminPage() {
         sCfg,
         customRes,
         sysRes,
+        connRes,
         fsSiteSnap,
         fsPlayerSnap,
         fsSystemSnap,
         fsSecretsSnap,
+        fsConnectionsSnap,
         fsCustomSnap,
         fsChannelsSnap,
         fsUsersSnap,
@@ -256,10 +285,12 @@ export function AdminPage() {
         apiRequest<SiteConfig>('/api/admin/site-config'),
         apiRequest<{ items: CustomMediaItem[] }>('/api/admin/catalog/custom'),
         apiRequest<AdminSystemSettingsResponse>('/api/admin/system-settings'),
+        apiRequest<AdminConnectionsResponse>('/api/admin/connections').catch(() => null),
         getDoc(doc(db, 'siteConfig', 'global')).catch(() => null),
         getDoc(doc(db, 'playerSettings', 'global')).catch(() => null),
         getDoc(doc(db, 'systemSettings', 'global')).catch(() => null),
         getDoc(doc(db, 'adminSecrets', 'apiKeys')).catch(() => null),
+        getDoc(doc(db, 'integrationConnections', 'global')).catch(() => null),
         getDocs(collection(db, 'customCatalog')).catch(() => null),
         getDocs(collection(db, 'channels')).catch(() => null),
         getDocs(collection(db, 'users')).catch(() => null),
@@ -555,6 +586,22 @@ export function AdminPage() {
       setStats(dash.stats);
       setIntegrations(dash.integrations);
       setLogs(logRes.items);
+
+      if (connRes) {
+        let effectiveConn = sanitizeConnectionsConfig(connRes.config, DEFAULT_CONNECTIONS_CONFIG);
+        if (fsConnectionsSnap?.exists()) {
+          const fsConnData = fsConnectionsSnap.data() as Partial<IntegrationConnectionsConfig>;
+          const fsTs = Date.parse(toIsoTimestamp(fsConnData.updatedAt, '')) || 0;
+          const apiTs = Date.parse(effectiveConn.updatedAt || '') || 0;
+          if (effectiveConn.updatedAt === DEFAULT_CONNECTIONS_CONFIG.updatedAt || fsTs >= apiTs) {
+            effectiveConn = sanitizeConnectionsConfig(fsConnData, effectiveConn);
+          }
+        }
+        setConnectionsConfig(effectiveConn);
+        setConnectionsSecrets(connRes.secretsStatus);
+        setMcpEndpointUrl(connRes.mcpEndpointUrl);
+        setMcpActivity(connRes.recentActivity);
+      }
     } catch (err) {
       setAuthError(
         err instanceof Error
@@ -1211,6 +1258,248 @@ export function AdminPage() {
     a.click();
     URL.revokeObjectURL(url);
     showFeedback('Backup JSON exportado (sem credenciais ou chaves secretas).');
+  };
+
+  // --- External Connections (MCP & FTP) Handlers ---
+  const refreshConnectionsOnly = async () => {
+    try {
+      const res = await apiRequest<AdminConnectionsResponse>('/api/admin/connections');
+      setConnectionsConfig(sanitizeConnectionsConfig(res.config, DEFAULT_CONNECTIONS_CONFIG));
+      setConnectionsSecrets(res.secretsStatus);
+      setMcpEndpointUrl(res.mcpEndpointUrl);
+      setMcpActivity(res.recentActivity);
+    } catch (err) {
+      showError(err, 'Erro ao atualizar conexões MCP/FTP.');
+    }
+  };
+
+  const persistAdminSecretPatch = async (patch: Record<string, string | null>) => {
+    const secretsSnap = await getDoc(doc(db, 'adminSecrets', 'apiKeys')).catch(() => null);
+    const current = secretsSnap?.exists()
+      ? (secretsSnap.data() as Record<string, unknown>)
+      : {};
+    const nextDoc: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    for (const key of [
+      'tmdbAccessToken',
+      'geminiApiKey',
+      'streamBetterApiKey',
+      'mcpTokenHash',
+      'mcpTokenMask',
+      'ftpPassword',
+    ]) {
+      if (Object.prototype.hasOwnProperty.call(patch, key)) {
+        const val = patch[key];
+        if (typeof val === 'string' && val.length > 0) nextDoc[key] = val;
+      } else if (typeof current[key] === 'string' && (current[key] as string).length > 0) {
+        nextDoc[key] = current[key];
+      }
+    }
+    await setDoc(doc(db, 'adminSecrets', 'apiKeys'), nextDoc);
+  };
+
+  const handleSaveConnections = async (ftpPasswordInput: string) => {
+    setSaving(true);
+    try {
+      ensureVerifiedAdminSession();
+      const body: Record<string, unknown> = {
+        mcp: connectionsConfig.mcp,
+        ftp: connectionsConfig.ftp,
+      };
+      if (ftpPasswordInput.trim()) {
+        body.ftpPassword = ftpPasswordInput.trim();
+      }
+      const res = await apiRequest<{
+        config: IntegrationConnectionsConfig;
+        secretsStatus: IntegrationConnectionSecretsStatus;
+        mcpEndpointUrl: string;
+      }>('/api/admin/connections', {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      });
+
+      await setDoc(doc(db, 'integrationConnections', 'global'), {
+        mcp: {
+          enabled: res.config.mcp.enabled,
+          allowFileRead: res.config.mcp.allowFileRead,
+          allowFileWrite: res.config.mcp.allowFileWrite,
+          allowFileDelete: res.config.mcp.allowFileDelete,
+          allowDirectoryList: res.config.mcp.allowDirectoryList,
+          allowedRoots: res.config.mcp.allowedRoots,
+          maxFileSizeKb: res.config.mcp.maxFileSizeKb,
+          updatedAt: res.config.mcp.updatedAt,
+        },
+        ftp: {
+          enabled: res.config.ftp.enabled,
+          protocol: res.config.ftp.protocol,
+          host: res.config.ftp.host,
+          port: res.config.ftp.port,
+          username: res.config.ftp.username,
+          remotePath: res.config.ftp.remotePath,
+          passive: res.config.ftp.passive,
+          rejectUnauthorized: res.config.ftp.rejectUnauthorized,
+          updatedAt: res.config.ftp.updatedAt,
+        },
+        updatedAt: serverTimestamp(),
+      });
+
+      if (ftpPasswordInput.trim()) {
+        await persistAdminSecretPatch({ ftpPassword: ftpPasswordInput.trim() });
+      }
+
+      setConnectionsConfig(res.config);
+      setConnectionsSecrets(res.secretsStatus);
+      setMcpEndpointUrl(res.mcpEndpointUrl);
+      showFeedback('Configurações de conexão MCP & FTP salvas na nuvem.');
+    } catch (err) {
+      showError(err, 'Erro ao salvar conexões MCP & FTP.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClearFtpPassword = async () => {
+    setSaving(true);
+    try {
+      ensureVerifiedAdminSession();
+      const res = await apiRequest<{
+        secretsStatus: IntegrationConnectionSecretsStatus;
+      }>('/api/admin/connections', {
+        method: 'PUT',
+        body: JSON.stringify({ clearFtpPassword: true }),
+      });
+      await persistAdminSecretPatch({ ftpPassword: null });
+      setConnectionsSecrets(res.secretsStatus);
+      showFeedback('Senha FTP removida.');
+    } catch (err) {
+      showError(err, 'Erro ao limpar senha FTP.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleGenerateMcpToken = async (): Promise<string | null> => {
+    try {
+      ensureVerifiedAdminSession();
+      const res = await apiRequest<{
+        token: string;
+        tokenHash: string;
+        tokenMask: string;
+        secretsStatus: IntegrationConnectionSecretsStatus;
+      }>('/api/admin/connections/mcp/token', { method: 'POST' });
+      await persistAdminSecretPatch({
+        mcpTokenHash: res.tokenHash,
+        mcpTokenMask: res.tokenMask,
+      });
+      setConnectionsSecrets(res.secretsStatus);
+      await refreshConnectionsOnly();
+      showFeedback('Novo token MCP gerado. Copie e configure no seu cliente de IA.');
+      return res.token;
+    } catch (err) {
+      showError(err, 'Erro ao gerar token MCP.');
+      return null;
+    }
+  };
+
+  const handleRevokeMcpToken = async () => {
+    try {
+      ensureVerifiedAdminSession();
+      const res = await apiRequest<{
+        secretsStatus: IntegrationConnectionSecretsStatus;
+      }>('/api/admin/connections/mcp/token', { method: 'DELETE' });
+      await persistAdminSecretPatch({ mcpTokenHash: null, mcpTokenMask: null });
+      setConnectionsSecrets(res.secretsStatus);
+      await refreshConnectionsOnly();
+      showFeedback('Token MCP revogado com sucesso.');
+    } catch (err) {
+      showError(err, 'Erro ao revogar token MCP.');
+    }
+  };
+
+  const handleTestFtp = async (
+    ftp: FtpConnectionConfig,
+    ftpPasswordInput: string
+  ): Promise<FtpOperationResult> => {
+    try {
+      return await apiRequest<FtpOperationResult>('/api/admin/connections/ftp/test', {
+        method: 'POST',
+        body: JSON.stringify({ ftp, ftpPassword: ftpPasswordInput || undefined }),
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        message: err instanceof Error ? err.message : 'Falha ao testar conexão FTP.',
+      };
+    }
+  };
+
+  const handleListFtp = async (
+    remotePath: string,
+    ftp: FtpConnectionConfig,
+    ftpPasswordInput: string
+  ): Promise<FtpOperationResult> => {
+    try {
+      return await apiRequest<FtpOperationResult>('/api/admin/connections/ftp/list', {
+        method: 'POST',
+        body: JSON.stringify({ remotePath, ftp, ftpPassword: ftpPasswordInput || undefined }),
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        message: err instanceof Error ? err.message : 'Falha ao listar diretório remoto FTP.',
+      };
+    }
+  };
+
+  const handlePushFtp = async (
+    localPath: string,
+    remoteSubPath: string,
+    ftp: FtpConnectionConfig,
+    ftpPasswordInput: string
+  ): Promise<FtpOperationResult> => {
+    try {
+      return await apiRequest<FtpOperationResult>('/api/admin/connections/ftp/sync', {
+        method: 'POST',
+        body: JSON.stringify({
+          localPath,
+          remoteSubPath,
+          ftp,
+          ftpPassword: ftpPasswordInput || undefined,
+        }),
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        message: err instanceof Error ? err.message : 'Falha ao enviar arquivos via FTP.',
+      };
+    }
+  };
+
+  const handlePullFtp = async (
+    remoteFilePath: string,
+    localTargetPath: string,
+    ftp: FtpConnectionConfig,
+    ftpPasswordInput: string
+  ): Promise<FtpOperationResult> => {
+    try {
+      return await apiRequest<FtpOperationResult>('/api/admin/connections/ftp/pull', {
+        method: 'POST',
+        body: JSON.stringify({
+          remoteFilePath,
+          localTargetPath,
+          ftp,
+          ftpPassword: ftpPasswordInput || undefined,
+        }),
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        message: err instanceof Error ? err.message : 'Falha ao importar arquivo do FTP.',
+      };
+    }
   };
 
   // RESTRICTED ADMIN GATE (Separate Standalone View — Never leaks server/source/domain details!)
@@ -2363,6 +2652,29 @@ export function AdminPage() {
                   playerDiagnostic={diagnostics.player ?? null}
                   onSave={(e) => void handleSavePlayerConfig(e)}
                   onTestPlayer={() => void handleRunDiagnostic('player')}
+                />
+              )}
+
+              {/* TAB: MCP & FTP EXTERNAL CONNECTIONS (ADMIN ONLY) */}
+              {activeTab === 'connections' && (
+                <AdminConnectionsTab
+                  config={connectionsConfig}
+                  secretsStatus={connectionsSecrets}
+                  mcpEndpointUrl={
+                    mcpEndpointUrl || `${window.location.origin}/api/mcp`
+                  }
+                  recentActivity={mcpActivity}
+                  saving={saving}
+                  onChange={setConnectionsConfig}
+                  onSave={handleSaveConnections}
+                  onClearFtpPassword={handleClearFtpPassword}
+                  onGenerateMcpToken={handleGenerateMcpToken}
+                  onRevokeMcpToken={handleRevokeMcpToken}
+                  onTestFtp={handleTestFtp}
+                  onListFtp={handleListFtp}
+                  onPushFtp={handlePushFtp}
+                  onPullFtp={handlePullFtp}
+                  onRefresh={() => void refreshConnectionsOnly()}
                 />
               )}
 

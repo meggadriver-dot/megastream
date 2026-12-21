@@ -163,6 +163,7 @@ class PlayerServiceImpl {
     colorHex?: string | null;
     seasonNumber?: number;
     episodeNumber?: number;
+    bypassCache?: boolean;
   }): Promise<EmbedPlayResponse> {
     await Promise.all([this.ensureHydrated(), SiteConfigService.ensureHydrated()]);
     const cfg = playerConfigStore.getConfig();
@@ -206,6 +207,7 @@ class PlayerServiceImpl {
           preferredLang: cfg.watchaflixLang,
           playerConfig: cfg,
           customStreamUrl: customMatch?.customStreamUrl,
+          bypassCache: params.bypassCache,
         })
       : Promise.resolve({
           audioOptions: [],
@@ -242,18 +244,41 @@ class PlayerServiceImpl {
     const audioOptions = [...playableStreams.audioOptions];
     if (audioOptions.length === 0 && numericId && numericId > 0) {
       const embedPayload = MegaEmbedService.getEmbedPayload({ ...params, imdbId, tmdbId: numericId });
+      const vidsrcToFallback =
+        params.mediaType === 'tv'
+          ? `https://vidsrc.to/embed/tv/${numericId}/${params.seasonNumber ?? 1}/${params.episodeNumber ?? 1}`
+          : `https://vidsrc.to/embed/movie/${numericId}`;
+      const cinesrcFallback =
+        params.mediaType === 'tv'
+          ? `https://cinesrc.st/embed/tv/${numericId}/${params.seasonNumber ?? 1}/${params.episodeNumber ?? 1}`
+          : `https://cinesrc.st/embed/movie/${numericId}`;
+
       if (embedPayload.embedUrl) {
         audioOptions.push({
           id: `embed_fb_${numericId}`,
-          label: 'Idioma não informado · Servidor principal',
-          lang: 'auto',
+          label: 'Português / Original (Servidor Principal)',
+          lang: 'pt-br',
           streamUrl: embedPayload.embedUrl,
           streamKind: embedPayload.streamKind ?? 'iframe',
-          languageLabel: 'Idioma não informado',
+          languageLabel: 'Português / Original (Servidor Principal)',
+          backupStreams: [
+            { streamUrl: vidsrcToFallback, streamKind: 'iframe' },
+            { streamUrl: cinesrcFallback, streamKind: 'iframe' },
+          ],
+          isCustomSource: false,
+        });
+      } else {
+        audioOptions.push({
+          id: `embed_vidsrc_${numericId}`,
+          label: 'Servidor Principal (Embed HD)',
+          lang: 'pt-br',
+          streamUrl: vidsrcToFallback,
+          streamKind: 'iframe',
+          languageLabel: 'Servidor Principal (Embed HD)',
+          backupStreams: [{ streamUrl: cinesrcFallback, streamKind: 'iframe' }],
           isCustomSource: false,
         });
       }
-
     }
 
     if (audioOptions.length > 0) {

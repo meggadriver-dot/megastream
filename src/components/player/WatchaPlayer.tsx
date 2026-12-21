@@ -37,11 +37,13 @@ import {
   type NextEpisodeTarget,
 } from '../../../shared/playerNavigation';
 import {
+  canAttemptStreamRefresh,
   hasNextPlayableCandidate,
   pickNextPlayableCandidate,
   shouldAutoRetryMutedOnPlayError,
+  shouldFailFastOnHlsError,
 } from '../../../shared/playerFailover';
-import { getCustomSourceLangMeta, normalizeMediaLanguage } from '../../../shared/playerUrl';
+import { getCustomSourceLangMeta } from '../../../shared/playerUrl';
 import { convertSrtToVtt, parseVttCues, type VttCueItem } from '../../../shared/subtitleUtils';
 import type {
   IframeSandboxPolicy,
@@ -81,10 +83,6 @@ interface WatchaPlayerProps {
   audioOptions?: PlayerAudioOption[];
   subtitles?: SubtitleTrack[];
   preferredLang?: 'pt' | 'en';
-  locale?: string;
-  preferredAudioLanguage?: string;
-  preferredSubtitleLanguage?: string;
-  originalLanguage?: string;
   defaultAspectMode?: AspectMode;
   autoEnableSubtitles?: boolean;
   defaultSubtitleSize?: SubtitleSize;
@@ -105,6 +103,7 @@ interface WatchaPlayerProps {
   onToggleTheater?: () => void;
   onRequestFullscreenContainer?: () => void;
   onStreamError?: (msg: string) => void;
+  onRefreshStreams?: (reason: string) => Promise<boolean>;
   onReady?: () => void;
   onAttemptingFallback?: () => void;
 }
@@ -145,10 +144,6 @@ export function WatchaPlayer({
   audioOptions = EMPTY_AUDIO_OPTIONS,
   subtitles = EMPTY_SUBTITLES,
   preferredLang = 'pt',
-  locale = 'pt-BR',
-  preferredAudioLanguage = 'auto',
-  preferredSubtitleLanguage = 'auto',
-  originalLanguage,
   defaultAspectMode = 'contain',
   autoEnableSubtitles = false,
   defaultSubtitleSize = 'md',
@@ -169,12 +164,10 @@ export function WatchaPlayer({
   onToggleTheater,
   onRequestFullscreenContainer,
   onStreamError,
+  onRefreshStreams,
   onReady,
   onAttemptingFallback,
 }: WatchaPlayerProps) {
-  const uiLocale = locale.toLowerCase();
-  const tx = (pt: string, en: string, es: string = pt) =>
-    uiLocale.startsWith('en') ? en : uiLocale.startsWith('es') ? es : pt;
   const wrapperRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -185,6 +178,7 @@ export function WatchaPlayer({
   const lastReportedPctRef = useRef<number>(0);
   const initialProgressPercentRef = useRef<number | undefined>(initialProgressPercent);
   const onStreamErrorRef = useRef(onStreamError);
+  const onRefreshStreamsRef = useRef(onRefreshStreams);
   const onReadyRef = useRef(onReady);
   const onAttemptingFallbackRef = useRef(onAttemptingFallback);
   const hasUserChangedAspectRef = useRef(false);
@@ -195,6 +189,9 @@ export function WatchaPlayer({
   const failedStreamUrlsRef = useRef<Set<string>>(new Set());
   const lastFailedUrlTriggeredRef = useRef<string | null>(null);
   const candidateReadyRef = useRef<boolean>(false);
+  const refreshAttemptsRef = useRef<number>(0);
+  const lastRefreshAtRef = useRef<number>(0);
+  const refreshInFlightRef = useRef<boolean>(false);
   const lastProgressSnapshotRef = useRef<{ time: number; updatedAt: number }>({
     time: 0,
     updatedAt: Date.now(),
@@ -209,6 +206,10 @@ export function WatchaPlayer({
   }, [onStreamError]);
 
   useEffect(() => {
+    onRefreshStreamsRef.current = onRefreshStreams;
+  }, [onRefreshStreams]);
+
+  useEffect(() => {
     onReadyRef.current = onReady;
   }, [onReady]);
 
@@ -217,32 +218,23 @@ export function WatchaPlayer({
   }, [onAttemptingFallback]);
 
   // Active stream source (switchable via Idioma or automatic runtime failover)
-  const [selectedAudioId, setSelectedAudioId] = useState<string>(() => {
-    const wanted = preferredAudioLanguage === 'original'
-      ? normalizeMediaLanguage(originalLanguage)
-      : normalizeMediaLanguage(preferredAudioLanguage);
-    const preferred = wanted && wanted !== 'auto'
-      ? audioOptions.find((option) => normalizeMediaLanguage(option.lang) === wanted)
-      : undefined;
-    const original = normalizeMediaLanguage(originalLanguage);
-    const originalOption = original
-      ? audioOptions.find((option) => normalizeMediaLanguage(option.lang) === original)
-      : undefined;
-    return preferred?.id || originalOption?.id || audioOptions[0]?.id || 'default';
-  });
+  const [selectedAudioId, setSelectedAudioId] = useState<string>(
+    audioOptions[0]?.id || 'default'
+  );
   const [activeBackupStream, setActiveBackupStream] = useState<{
     streamUrl: string;
     streamKind: StreamKind;
   } | null>(null);
+  const [refreshReloadTick, setRefreshReloadTick] = useState(0);
 
   const activeStream = useMemo(() => {
     const found = audioOptions.find((o) => o.id === selectedAudioId);
     const base =
       found || {
         id: 'default',
-        label: 'Idioma não informado',
-        languageLabel: 'Idioma não informado',
-        lang: 'auto',
+        label: preferredLang === 'en' ? 'Inglês / Original' : 'Dublado (PT-BR)',
+        languageLabel: preferredLang === 'en' ? 'Inglês / Original' : 'Dublado (PT-BR)',
+        lang: preferredLang === 'en' ? 'en-us' : 'pt-br',
         streamUrl,
         streamKind,
       };
@@ -285,8 +277,7 @@ export function WatchaPlayer({
   const [qualityLevels, setQualityLevels] = useState<Array<{ index: number; label: string }>>([]);
   const [currentQuality, setCurrentQuality] = useState<number>(-1);
   const [detectedHeight, setDetectedHeight] = useState<number>(0);
-  const [hlsAudioTracks, setHlsAudioTracks] = useState<Array<{ index: number; label: string; lang: string }>>([]);
-  const preferredHlsAudioAppliedRef = useRef<string | null>(null);
+  const [hlsAudioTracks, setHlsAudioTracks] = useState<Array<{ index: number; label: string }>>([]);
   const [currentHlsAudio, setCurrentHlsAudio] = useState<number>(0);
 
   // Subtitles state
@@ -411,47 +402,36 @@ export function WatchaPlayer({
     }
   }, [defaultSubtitleSize, defaultSubtitleColor, defaultSubtitleBg]);
 
-  // Apply the profile's subtitle preference once per stream + preference pair.
+  // Auto-enable subtitles in preferred language when configured by Admin
   useEffect(() => {
-    const preferenceKey = streamUrl + ':' + preferredSubtitleLanguage;
     if (
-      (!autoEnableSubtitles && (!preferredSubtitleLanguage || preferredSubtitleLanguage === 'auto')) ||
+      !autoEnableSubtitles ||
       allSubtitles.length === 0 ||
-      autoSubAppliedForUrlRef.current === preferenceKey ||
+      autoSubAppliedForUrlRef.current === streamUrl ||
       userToggledSubRef.current === streamUrl
     ) {
       return;
     }
-    autoSubAppliedForUrlRef.current = preferenceKey;
-    const wanted = normalizeMediaLanguage(preferredSubtitleLanguage);
-    if (wanted === 'off') {
-      setSelectedSubtitleId('off');
-      return;
+    autoSubAppliedForUrlRef.current = streamUrl;
+    const preferredTrack =
+      preferredLang === 'en'
+        ? allSubtitles.find((s) => s.lang === 'eng') || allSubtitles[0]
+        : allSubtitles.find((s) => s.lang === 'pob') ||
+          allSubtitles.find((s) => s.lang === 'por') ||
+          allSubtitles[0];
+    if (preferredTrack) {
+      setSelectedSubtitleId(preferredTrack.id);
     }
-    const preferredTrack = wanted && wanted !== 'auto'
-      ? allSubtitles.find((track) => normalizeMediaLanguage(track.lang) === wanted)
-      : allSubtitles.find((track) => track.isDefault) || allSubtitles[0];
-    if (preferredTrack) setSelectedSubtitleId(preferredTrack.id);
-  }, [autoEnableSubtitles, allSubtitles, preferredSubtitleLanguage, streamUrl]);
+  }, [autoEnableSubtitles, allSubtitles, preferredLang, streamUrl]);
 
   useEffect(() => {
     failedAudioIdsRef.current.clear();
     failedStreamUrlsRef.current.clear();
     lastFailedUrlTriggeredRef.current = null;
     setActiveBackupStream(null);
-    const wantedAudio = preferredAudioLanguage === 'original'
-      ? normalizeMediaLanguage(originalLanguage)
-      : normalizeMediaLanguage(preferredAudioLanguage);
-    const preferredAudio = wantedAudio && wantedAudio !== 'auto'
-      ? audioOptions.find((option) => normalizeMediaLanguage(option.lang) === wantedAudio)
-      : undefined;
-    const original = normalizeMediaLanguage(originalLanguage);
-    const originalAudio = original
-      ? audioOptions.find((option) => normalizeMediaLanguage(option.lang) === original)
-      : undefined;
-    setSelectedAudioId(preferredAudio?.id || originalAudio?.id || audioOptions[0]?.id || 'default');
+    setSelectedAudioId(audioOptions[0]?.id || 'default');
     setIsEnded(false);
-  }, [streamUrl, audioOptions, preferredAudioLanguage, originalLanguage]);
+  }, [streamUrl, audioOptions]);
 
   const scheduleHideControls = useCallback(() => {
     if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
@@ -497,6 +477,9 @@ export function WatchaPlayer({
   const triggerNextBackupOptionOrError = useCallback(
     (fallbackMsg: string) => {
       const currentUrl = activeStream.streamUrl;
+      if (refreshInFlightRef.current) {
+        return;
+      }
       if (currentUrl && lastFailedUrlTriggeredRef.current === currentUrl) {
         return;
       }
@@ -543,6 +526,54 @@ export function WatchaPlayer({
       }
 
       failedAudioIdsRef.current.add(activeStream.id);
+      if (
+        videoRef.current &&
+        Number.isFinite(videoRef.current.currentTime) &&
+        videoRef.current.currentTime > 1
+      ) {
+        pendingRestoreTimeRef.current = videoRef.current.currentTime;
+      }
+
+      const now = Date.now();
+      if (
+        onRefreshStreamsRef.current &&
+        canAttemptStreamRefresh({
+          refreshAttempts: refreshAttemptsRef.current,
+          lastRefreshAt: lastRefreshAtRef.current,
+          now,
+        })
+      ) {
+        refreshInFlightRef.current = true;
+        refreshAttemptsRef.current += 1;
+        lastRefreshAtRef.current = now;
+        onAttemptingFallbackRef.current?.();
+        setSourceSwitchToast('Atualizando conexão com o servidor...');
+        setIsBuffering(true);
+
+        void onRefreshStreamsRef.current(fallbackMsg)
+          .then((refreshed) => {
+            if (refreshed) {
+              failedAudioIdsRef.current.clear();
+              failedStreamUrlsRef.current.clear();
+              lastFailedUrlTriggeredRef.current = null;
+              setRefreshReloadTick((n) => n + 1);
+            } else {
+              setIsBuffering(false);
+              onReadyRef.current?.();
+              onStreamErrorRef.current?.(fallbackMsg);
+            }
+          })
+          .catch(() => {
+            setIsBuffering(false);
+            onReadyRef.current?.();
+            onStreamErrorRef.current?.(fallbackMsg);
+          })
+          .finally(() => {
+            refreshInFlightRef.current = false;
+          });
+        return;
+      }
+
       setIsBuffering(false);
       onReadyRef.current?.();
       onStreamErrorRef.current?.(fallbackMsg);
@@ -570,7 +601,6 @@ export function WatchaPlayer({
     setCurrentQuality(-1);
     setDetectedHeight(0);
     setHlsAudioTracks([]);
-    preferredHlsAudioAppliedRef.current = null;
     candidateReadyRef.current = false;
     lastFailedUrlTriggeredRef.current = null;
     lastProgressSnapshotRef.current = { time: 0, updatedAt: Date.now() };
@@ -603,7 +633,15 @@ export function WatchaPlayer({
       failedAudioIds: failedAudioIdsRef.current,
       failedStreamUrls: failedStreamUrlsRef.current,
     });
-    const watchdogMs = hasMore ? 9500 : 16500;
+    const canRefreshNow = Boolean(
+      onRefreshStreamsRef.current &&
+        canAttemptStreamRefresh({
+          refreshAttempts: refreshAttemptsRef.current,
+          lastRefreshAt: lastRefreshAtRef.current,
+          now: Date.now(),
+        })
+    );
+    const watchdogMs = hasMore || canRefreshNow ? 9500 : 16500;
     let watchdogTimer: number | null = window.setTimeout(() => {
       if (!candidateReadyRef.current) {
         triggerFailoverRef.current('Tempo limite excedido ao carregar esta fonte de vídeo.');
@@ -655,9 +693,6 @@ export function WatchaPlayer({
     video.addEventListener('playing', onPlayableFrame);
 
     if (activeStream.streamKind === 'hls') {
-      // The effect is recreated when profile audio preferences change.
-      // Reset this guard so the new preference is applied to the same HLS URL.
-      preferredHlsAudioAppliedRef.current = null;
       if (Hls.isSupported()) {
         let networkRetries = 0;
         let mediaRetries = 0;
@@ -674,26 +709,6 @@ export function WatchaPlayer({
         hlsRef.current = hls;
         hls.loadSource(activeStream.streamUrl);
         hls.attachMedia(video);
-
-        const applyPreferredHlsAudio = (tracks: typeof hls.audioTracks) => {
-          if (!tracks?.length || preferredHlsAudioAppliedRef.current === activeStream.streamUrl) return;
-          const preferred = preferredAudioLanguage === 'original'
-            ? normalizeMediaLanguage(originalLanguage)
-            : normalizeMediaLanguage(preferredAudioLanguage);
-          const original = normalizeMediaLanguage(originalLanguage);
-          const wantedLanguages = [preferred, original].filter(
-            (language, index, all) => Boolean(language) && language !== 'auto' && all.indexOf(language) === index
-          );
-          if (wantedLanguages.length === 0) return;
-          const matchIndex = tracks.findIndex((track) =>
-            wantedLanguages.includes(normalizeMediaLanguage(track.lang))
-          );
-          if (matchIndex >= 0) {
-            hls.audioTrack = matchIndex;
-            setCurrentHlsAudio(matchIndex);
-            preferredHlsAudioAppliedRef.current = activeStream.streamUrl;
-          }
-        };
 
         hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
           networkRetries = 0;
@@ -714,10 +729,8 @@ export function WatchaPlayer({
               hls.audioTracks.map((tr, idx) => ({
                 index: idx,
                 label: tr.name || tr.lang || `Faixa ${idx + 1}`,
-                lang: tr.lang || '',
               }))
             );
-            applyPreferredHlsAudio(hls.audioTracks);
             setCurrentHlsAudio(hls.audioTrack);
           }
 
@@ -734,22 +747,25 @@ export function WatchaPlayer({
             (data.audioTracks || []).map((tr, idx) => ({
               index: idx,
               label: tr.name || tr.lang || `Faixa ${idx + 1}`,
-              lang: tr.lang || '',
             }))
           );
-          applyPreferredHlsAudio(data.audioTracks || []);
           setCurrentHlsAudio(hls.audioTrack);
         });
 
         hls.on(Hls.Events.ERROR, (_evt, data) => {
           if (!data?.fatal) return;
           const httpStatus = (data as { response?: { code?: number } })?.response?.code;
-          const isPermanentHttpErr =
-            httpStatus === 401 || httpStatus === 403 || httpStatus === 404 || httpStatus === 410;
-          if (!isPermanentHttpErr && data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 2) {
+          const failFast = shouldFailFastOnHlsError({
+            fatal: data?.fatal,
+            errorType: data?.type,
+            errorDetails: data?.details,
+            httpStatus,
+            activeStreamUrl: activeStream.streamUrl,
+          });
+          if (!failFast && data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 2) {
             networkRetries += 1;
             hls.startLoad();
-          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+          } else if (!failFast && data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
             mediaRetries += 1;
             hls.recoverMediaError();
           } else {
@@ -785,7 +801,7 @@ export function WatchaPlayer({
         video.load();
       }
     };
-  }, [activeStream.streamUrl, activeStream.streamKind, streamUrl, attemptAutoPlay, preferredAudioLanguage, originalLanguage]);
+  }, [activeStream.streamUrl, activeStream.streamKind, streamUrl, attemptAutoPlay, refreshReloadTick]);
 
   // Fetch and parse active WebVTT cues cleanly whenever subtitle selection changes
   useEffect(() => {
@@ -837,15 +853,15 @@ export function WatchaPlayer({
       .catch(() => {});
   }, []);
 
-  // Mid-playback stall watchdog: if buffering/playing hangs > 12.5s without advancing, fail over automatically
+  // Mid-playback stall watchdog: if buffering/playing hangs > 10s without advancing, fail over or refresh automatically
   useEffect(() => {
     if (activeStream.streamKind === 'iframe' || isEnded) return;
     const interval = window.setInterval(() => {
       const v = videoRef.current;
-      if (!v || v.ended || v.paused && !isBuffering) return;
+      if (!v || v.ended || (v.paused && !isBuffering)) return;
       if (!candidateReadyRef.current) return;
       const elapsedSinceProgress = Date.now() - lastProgressSnapshotRef.current.updatedAt;
-      if (elapsedSinceProgress > 12_500) {
+      if (elapsedSinceProgress > 10_000) {
         const hasMore = hasNextPlayableCandidate({
           activeOptionId: activeFailoverSnapshotRef.current.activeOptionId,
           activeStreamUrl: activeStream.streamUrl,
@@ -853,8 +869,20 @@ export function WatchaPlayer({
           failedAudioIds: failedAudioIdsRef.current,
           failedStreamUrls: failedStreamUrlsRef.current,
         });
-        if (hasMore) {
-          triggerFailoverRef.current('Stream travado · Alternando automaticamente para outra fonte...');
+        const canRefreshNow = Boolean(
+          onRefreshStreamsRef.current &&
+            canAttemptStreamRefresh({
+              refreshAttempts: refreshAttemptsRef.current,
+              lastRefreshAt: lastRefreshAtRef.current,
+              now: Date.now(),
+            })
+        );
+        if (hasMore || canRefreshNow) {
+          triggerFailoverRef.current(
+            hasMore
+              ? 'Stream travado · Alternando automaticamente para outra fonte...'
+              : 'Stream travado · Atualizando conexão com o servidor...'
+          );
         }
       }
     }, 3000);
@@ -960,11 +988,9 @@ export function WatchaPlayer({
     const hls = hlsRef.current;
     if (hls) {
       hls.audioTrack = idx;
-      // A manual choice takes precedence over profile defaults for this stream.
-      preferredHlsAudioAppliedRef.current = activeStream.streamUrl;
     }
     setCurrentHlsAudio(idx);
-  }, [activeStream.streamUrl]);
+  }, []);
 
   const handleUploadLocalSubtitle = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1124,7 +1150,7 @@ export function WatchaPlayer({
     }
 
     setCastStatusMsg(
-      'Para transmitir direto para a TV, use o Google Chrome ou Edge na mesma rede Wi-Fi do seu Chromecast / Smart TV, ou use o QR Code / URL direta abaixo.'
+      'Para transmitir direto para a TV, use o Google Chrome ou Edge na mesma rede Wi-Fi do seu Chromecast / Smart TV.'
     );
   }, [activeStream.streamKind, directStreamUrl, posterUrl, subtitleMeta, title]);
 
@@ -1248,10 +1274,10 @@ export function WatchaPlayer({
         : '';
 
   const aspectLabels: Record<AspectMode, string> = {
-    contain: tx('Padrão (Ajustar)', 'Fit', 'Ajustar'),
-    cover: tx('Preencher (Zoom)', 'Fill (Zoom)', 'Rellenar (zoom)'),
-    fill: tx('Esticar Tela', 'Stretch', 'Estirar'),
-    cinema: tx('Cinema 21:9', 'Cinema 21:9', 'Cine 21:9'),
+    contain: 'Padrão (Ajustar)',
+    cover: 'Preencher (Zoom)',
+    fill: 'Esticar Tela',
+    cinema: 'Cinema 21:9',
   };
 
   const currentQualityLabel =
@@ -1450,7 +1476,7 @@ export function WatchaPlayer({
         <button
           type="button"
           onClick={togglePlay}
-          aria-label={tx('Reproduzir vídeo', 'Play video', 'Reproducir vídeo')}
+          aria-label="Reproduzir vídeo"
           className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[15] w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-white shadow-2xl border border-white/20 bg-black/65 hover:scale-105 transition-transform cursor-pointer"
         >
           <Play className="w-7 h-7 sm:w-9 sm:h-9 fill-current ml-1" style={{ color: accentColor }} />
@@ -1568,7 +1594,7 @@ export function WatchaPlayer({
             <div
               ref={seekBarRef}
               role="slider"
-              aria-label={tx('Linha do tempo do vídeo', 'Video timeline', 'Línea de tiempo del vídeo')}
+              aria-label="Linha do tempo do vídeo"
               aria-valuemin={0}
               aria-valuemax={Math.round(duration)}
               aria-valuenow={Math.round(currentTime)}
@@ -1619,7 +1645,7 @@ export function WatchaPlayer({
                 <button
                   type="button"
                   onClick={togglePlay}
-                  aria-label={isPlaying ? tx('Pausar', 'Pause', 'Pausar') : tx('Reproduzir', 'Play', 'Reproducir')}
+                  aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
                   className="w-8 h-9 sm:w-11 sm:h-11 rounded-xl hover:bg-white/10 text-white flex items-center justify-center cursor-pointer shrink-0"
                 >
                   {isPlaying ? <Pause className="w-4 h-4 sm:w-5 sm:h-5 fill-current" /> : <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />}
@@ -1628,8 +1654,8 @@ export function WatchaPlayer({
                 <button
                   type="button"
                   onClick={() => seekBy(-10)}
-                  aria-label={tx('Voltar 10 segundos', 'Go back 10 seconds', 'Retroceder 10 segundos')}
-                  title={tx('Voltar 10s (←)', 'Back 10s (←)', 'Retroceder 10s (←)')}
+                  aria-label="Voltar 10 segundos"
+                  title="Voltar 10s (←)"
                   className="hidden sm:flex w-10 h-11 rounded-xl hover:bg-white/10 text-slate-200 hover:text-white items-center justify-center cursor-pointer shrink-0"
                 >
                   <RotateCcw className="w-4 h-4" />
@@ -1638,8 +1664,8 @@ export function WatchaPlayer({
                 <button
                   type="button"
                   onClick={() => seekBy(10)}
-                  aria-label={tx('Avançar 10 segundos', 'Forward 10 seconds', 'Avanzar 10 segundos')}
-                  title={tx('Avançar 10s (→)', 'Forward 10s (→)', 'Avanzar 10s (→)')}
+                  aria-label="Avançar 10 segundos"
+                  title="Avançar 10s (→)"
                   className="hidden sm:flex w-10 h-11 rounded-xl hover:bg-white/10 text-slate-200 hover:text-white items-center justify-center cursor-pointer shrink-0"
                 >
                   <RotateCw className="w-4 h-4" />
@@ -1650,7 +1676,7 @@ export function WatchaPlayer({
                   <button
                     type="button"
                     onClick={handleToggleMute}
-                    aria-label={isMuted ? tx('Ativar som', 'Unmute', 'Activar sonido') : tx('Silenciar', 'Mute', 'Silenciar')}
+                    aria-label={isMuted ? 'Ativar som' : 'Silenciar'}
                     className="w-8 h-9 sm:w-10 sm:h-11 rounded-xl hover:bg-white/10 text-white flex items-center justify-center cursor-pointer shrink-0"
                   >
                     {isMuted || volume === 0 ? (
@@ -1683,8 +1709,8 @@ export function WatchaPlayer({
               <button
                 type="button"
                 onClick={() => setActivePopover((p) => (p === 'audio' ? 'none' : 'audio'))}
-                aria-label={tx('Idioma e Áudio', 'Audio and Language', 'Audio e idioma')}
-                title={tx('Idioma Disponível', 'Available languages', 'Idiomas disponibles')}
+                aria-label="Idioma e Áudio"
+                title="Idioma Disponível"
                 className={`h-9 sm:h-10 px-1.5 sm:px-2.5 rounded-xl flex items-center gap-1 sm:gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
                   activePopover === 'audio'
                     ? 'bg-white/20 text-white'
@@ -1692,7 +1718,7 @@ export function WatchaPlayer({
                 }`}
               >
                 <Languages className="w-3.5 h-3.5 sm:w-4 sm:h-4" style={audioOptions.length > 1 ? { color: accentColor } : undefined} />
-                <span className="hidden lg:inline">{tx('Idioma', 'Audio', 'Idioma')}</span>
+                <span className="hidden lg:inline">Idioma</span>
                 {audioOptions.length >= 1 && (
                   <span className="text-[10px] font-mono-tabular text-slate-300">
                     ({activeLangTag})
@@ -1707,8 +1733,8 @@ export function WatchaPlayer({
                     onClick={() =>
                       setActivePopover((p) => (p === 'subtitles' ? 'none' : 'subtitles'))
                     }
-                    aria-label={tx('Legendas', 'Subtitles', 'Subtítulos')}
-                    title={tx('Legendas (C)', 'Subtitles (C)', 'Subtítulos (C)')}
+                    aria-label="Legendas"
+                    title="Legendas (C)"
                     className={`h-9 sm:h-10 px-1.5 sm:px-2.5 rounded-xl flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
                       activePopover === 'subtitles' || selectedSubtitleId !== 'off'
                         ? 'bg-white/20 text-white'
@@ -1719,7 +1745,7 @@ export function WatchaPlayer({
                       className="w-3.5 h-3.5 sm:w-4 sm:h-4"
                       style={selectedSubtitleId !== 'off' ? { color: accentColor } : undefined}
                     />
-                    <span className="hidden lg:inline">{tx('Legenda', 'Subtitles', 'Subtítulos')}</span>
+                    <span className="hidden lg:inline">Legenda</span>
                   </button>
 
                   <button
@@ -1728,8 +1754,8 @@ export function WatchaPlayer({
                       setSettingsView('root');
                       setActivePopover((p) => (p === 'settings' ? 'none' : 'settings'));
                     }}
-                    aria-label={tx('Configurações do Player', 'Player settings', 'Ajustes del reproductor')}
-                    title={tx('Configurações (Qualidade, Velocidade, Proporção)', 'Settings (Quality, Speed, Aspect)', 'Ajustes (Calidad, Velocidad, Proporción)')}
+                    aria-label="Configurações do Player"
+                    title="Configurações (Qualidade, Velocidade, Proporção)"
                     className={`h-9 sm:h-10 px-1.5 sm:px-2.5 rounded-xl flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
                       activePopover === 'settings'
                         ? 'bg-white/20 text-white'
@@ -1737,7 +1763,7 @@ export function WatchaPlayer({
                     }`}
                   >
                     <Settings className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    <span className="hidden xl:inline">{tx('Configurações', 'Settings', 'Ajustes')}</span>
+                    <span className="hidden xl:inline">Configurações</span>
                   </button>
 
                   {allowTvCast && (
@@ -1790,9 +1816,9 @@ export function WatchaPlayer({
                 <button
                   type="button"
                   onClick={onToggleTheater}
-                  aria-label={tx('Modo Teatro', 'Theater mode', 'Modo cine')}
+                  aria-label="Modo Teatro"
                   aria-pressed={theaterMode}
-                  title={tx('Modo Teatro', 'Theater mode', 'Modo cine')}
+                  title="Modo Teatro"
                   className={`hidden md:flex w-10 h-10 rounded-xl items-center justify-center cursor-pointer ${
                     theaterMode ? 'bg-white/20 text-white' : 'hover:bg-white/10 text-slate-200'
                   }`}
@@ -1804,8 +1830,8 @@ export function WatchaPlayer({
               <button
                 type="button"
                 onClick={handleFullscreen}
-                aria-label={isFullscreen ? tx('Sair da tela cheia', 'Exit fullscreen', 'Salir de pantalla completa') : tx('Tela cheia', 'Fullscreen', 'Pantalla completa')}
-                title={tx('Tela Cheia (F)', 'Fullscreen (F)', 'Pantalla completa (F)')}
+                aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+                title="Tela Cheia (F)"
                 className="w-8 h-9 sm:w-10 sm:h-10 rounded-xl hover:bg-white/10 text-white flex items-center justify-center cursor-pointer shrink-0"
               >
                 {isFullscreen ? (
@@ -1834,7 +1860,7 @@ export function WatchaPlayer({
           <div className="absolute bottom-20 right-4 sm:bottom-24 sm:right-6 z-[25] rounded-2xl bg-[#070b18]/92 backdrop-blur-xl border border-white/15 p-3 shadow-2xl flex items-center gap-3 max-w-[min(90%,340px)]">
             <div className="min-w-0">
               <p className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400">
-                {nextEpisode.isNewSeason ? tx('Próxima Temporada', 'Next Season', 'Próxima temporada') : tx('Próximo Episódio', 'Next Episode', 'Próximo episodio')} · T
+                {nextEpisode.isNewSeason ? 'Próxima Temporada' : 'Próximo Episódio'} · T
                 {nextEpisode.seasonNumber}·E{nextEpisode.episodeNumber}
               </p>
               <p className="text-xs font-bold text-white truncate">{nextEpisode.title}</p>
@@ -1847,7 +1873,7 @@ export function WatchaPlayer({
               style={{ backgroundColor: accentColor }}
             >
               <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx('Pular para Próximo', 'Skip to Next', 'Saltar al siguiente')}
+              Pular para Próximo
             </button>
           </div>
         )}
@@ -1856,7 +1882,7 @@ export function WatchaPlayer({
       {activePopover === 'audio' && (
         <div
           role="dialog"
-          aria-label={tx('Selecionar idioma e áudio', 'Select audio and language', 'Seleccionar audio e idioma')}
+          aria-label="Selecionar idioma e áudio"
           className={`${
             isFullscreen
               ? 'absolute bottom-16 right-4 w-72 max-h-[75%]'
@@ -1867,16 +1893,16 @@ export function WatchaPlayer({
             <div>
               <span className="text-xs font-bold text-white flex items-center gap-1.5">
                 <Languages className="w-3.5 h-3.5" style={{ color: accentColor }} />
-                {tx('Idioma Disponível', 'Available Audio', 'Audio disponible')}
+                Idioma Disponível
               </span>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                {tx('Escolha o idioma de reprodução', 'Choose playback language', 'Elige el idioma de reproducción')}
+                Escolha o idioma de reprodução
               </p>
             </div>
             <button
               type="button"
               onClick={() => setActivePopover('none')}
-              aria-label={tx('Fechar menu de idioma', 'Close language menu', 'Cerrar menú de idioma')}
+              aria-label="Fechar menu de idioma"
               className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -1908,7 +1934,7 @@ export function WatchaPlayer({
 
             {hlsAudioTracks.length > 1 && (
               <div className="pt-2 border-t border-white/10 space-y-1">
-                <p className="text-[11px] text-slate-400 px-1">{tx('Faixas internas do vídeo', 'Embedded audio tracks', 'Pistas de audio integradas')}</p>
+                <p className="text-[11px] text-slate-400 px-1">Faixas internas do vídeo</p>
                 {hlsAudioTracks.map((tr) => (
                   <button
                     key={tr.index}
@@ -1936,7 +1962,7 @@ export function WatchaPlayer({
       {activePopover === 'subtitles' && (
         <div
           role="dialog"
-          aria-label={tx('Configurações de legenda', 'Subtitle settings', 'Configuración de subtítulos')}
+          aria-label="Configurações de legenda"
           className={`${
             isFullscreen
               ? 'absolute bottom-16 right-4 w-80 max-h-[78%]'
@@ -1971,7 +1997,7 @@ export function WatchaPlayer({
                   : 'text-slate-300 hover:bg-white/10'
               }`}
             >
-              <span>{tx('Desativada', 'Off', 'Desactivados')}</span>
+              <span>Desativada</span>
               {selectedSubtitleId === 'off' && (
                 <Check className="w-3.5 h-3.5" style={{ color: accentColor }} />
               )}
@@ -2000,7 +2026,7 @@ export function WatchaPlayer({
 
             {allSubtitles.length === 0 && (
               <p className="text-[11px] text-slate-400 px-2 py-1">
-                {tx('Nenhuma legenda automática encontrada para este título. Você pode carregar um arquivo .SRT ou .VTT abaixo.', 'No automatic subtitles were found for this title. You can upload an .SRT or .VTT file below.', 'No se encontraron subtítulos automáticos para este título. Puedes cargar un archivo .SRT o .VTT abajo.')}
+                Nenhuma legenda automática encontrada para este título. Você pode carregar um arquivo .SRT ou .VTT abaixo.
               </p>
             )}
           </div>
@@ -2008,7 +2034,7 @@ export function WatchaPlayer({
           {/* Upload custom SRT/VTT */}
           <label className="w-full h-9 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 flex items-center justify-center gap-2 cursor-pointer">
             <Upload className="w-3.5 h-3.5" style={{ color: accentColor }} />
-            {tx('Carregar arquivo (.SRT / .VTT)', 'Upload file (.SRT / .VTT)', 'Cargar archivo (.SRT / .VTT)')}
+            Carregar arquivo (.SRT / .VTT)
             <input
               type="file"
               accept=".srt,.vtt,text/vtt,application/x-subrip"
@@ -2020,7 +2046,7 @@ export function WatchaPlayer({
           {/* Subtitle Styling & Sync */}
           <div className="pt-2 border-t border-white/10 space-y-2.5 text-[11px]">
             <div className="flex items-center justify-between">
-              <span className="text-slate-300">{tx('Tamanho', 'Size', 'Tamaño')}</span>
+              <span className="text-slate-300">Tamanho</span>
               <div className="flex gap-1">
                 {(['sm', 'md', 'lg'] as SubtitleSize[]).map((sz) => (
                   <button
@@ -2040,7 +2066,7 @@ export function WatchaPlayer({
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-slate-300">{tx('Cor', 'Color', 'Color')}</span>
+              <span className="text-slate-300">Cor</span>
               <div className="flex gap-1">
                 {(
                   [
@@ -2066,7 +2092,7 @@ export function WatchaPlayer({
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-slate-300">{tx('Fundo', 'Background', 'Fondo')}</span>
+              <span className="text-slate-300">Fundo</span>
               <div className="flex gap-1">
                 {(
                   [
@@ -2092,7 +2118,7 @@ export function WatchaPlayer({
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-slate-300">{tx('Sincronização', 'Synchronization', 'Sincronización')}</span>
+              <span className="text-slate-300">Sincronização</span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -2133,7 +2159,7 @@ export function WatchaPlayer({
       {activePopover === 'settings' && (
         <div
           role="dialog"
-          aria-label={tx('Configurações avançadas do player', 'Advanced player settings', 'Configuración avanzada del reproductor')}
+          aria-label="Configurações avançadas do player"
           className={`${
             isFullscreen
               ? 'absolute bottom-16 right-4 w-72 max-h-[75%]'
@@ -2145,12 +2171,12 @@ export function WatchaPlayer({
               <div className="flex items-center justify-between px-1 pb-1.5 border-b border-white/10">
                 <span className="text-xs font-bold text-white flex items-center gap-1.5">
                   <SlidersHorizontal className="w-3.5 h-3.5" style={{ color: accentColor }} />
-                  {tx('Configurações do Player', 'Player Settings', 'Ajustes del reproductor')}
+                  Configurações do Player
                 </span>
                 <button
                   type="button"
                   onClick={() => setActivePopover('none')}
-                  aria-label={tx('Fechar configurações', 'Close settings', 'Cerrar ajustes')}
+                  aria-label="Fechar configurações"
                   className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -2164,7 +2190,7 @@ export function WatchaPlayer({
               >
                 <span className="flex items-center gap-2 font-semibold">
                   <Tv className="w-3.5 h-3.5 text-slate-300" />
-                  {tx('Qualidade', 'Quality', 'Calidad')}
+                  Qualidade
                 </span>
                 <span className="text-slate-300 flex items-center gap-1 font-mono-tabular">
                   {currentQualityLabel}
@@ -2179,7 +2205,7 @@ export function WatchaPlayer({
               >
                 <span className="flex items-center gap-2 font-semibold">
                   <Gauge className="w-3.5 h-3.5 text-slate-300" />
-                  {tx('Velocidade', 'Speed', 'Velocidad')}
+                  Velocidade
                 </span>
                 <span className="text-slate-300 flex items-center gap-1 font-mono-tabular">
                   {playbackRate === 1 ? 'Normal' : `${playbackRate}x`}
@@ -2194,7 +2220,7 @@ export function WatchaPlayer({
               >
                 <span className="flex items-center gap-2 font-semibold">
                   <RectangleHorizontal className="w-3.5 h-3.5 text-slate-300" />
-                  {tx('Proporção', 'Aspect Ratio', 'Proporción')}
+                  Proporção
                 </span>
                 <span className="text-slate-300 flex items-center gap-1">
                   {aspectLabels[aspectMode]}
@@ -2210,13 +2236,13 @@ export function WatchaPlayer({
                 >
                   <span className="flex items-center gap-2 font-semibold">
                     <FastForward className="w-3.5 h-3.5 text-slate-300" />
-                    {tx('Auto-próximo episódio', 'Auto-play next episode', 'Reproducir automáticamente el siguiente episodio')}
+                    Auto-próximo episódio
                   </span>
                   <span
                     className="font-semibold"
                     style={{ color: autoNextEnabled ? accentColor : '#94a3b8' }}
                   >
-                    {autoNextEnabled ? tx('Ativo', 'On', 'Activo') : tx('Desativado', 'Off', 'Desactivado')}
+                    {autoNextEnabled ? 'Ativo' : 'Desativado'}
                   </span>
                 </button>
               )}
@@ -2228,7 +2254,7 @@ export function WatchaPlayer({
               >
                 <span className="flex items-center gap-2 font-semibold">
                   <Cast className="w-3.5 h-3.5 text-slate-300" />
-                  {tx('Transmitir para TV & Apps', 'Cast to TV & Apps', 'Transmitir a TV y aplicaciones')}
+                  Transmitir para TV & Apps
                 </span>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
               </button>
@@ -2243,7 +2269,7 @@ export function WatchaPlayer({
                 className="w-full px-2 py-1.5 text-xs font-bold text-white flex items-center gap-1.5 border-b border-white/10 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
-                {tx('Qualidade de Vídeo', 'Video Quality', 'Calidad de vídeo')}
+                Qualidade de Vídeo
               </button>
               <button
                 type="button"
@@ -2257,8 +2283,8 @@ export function WatchaPlayer({
               >
                 <span>
                   {detectedHeight > 0
-                    ? tx(`Automática (${detectedHeight}p · Recomendada)`, `Auto (${detectedHeight}p · Recommended)`, `Automática (${detectedHeight}p · recomendada)`)
-                    : tx('Automática (Recomendada)', 'Auto (Recommended)', 'Automática (recomendada)')}
+                    ? `Automática (${detectedHeight}p · Recomendada)`
+                    : 'Automática (Recomendada)'}
                 </span>
                 {currentQuality === -1 && (
                   <Check className="w-3.5 h-3.5" style={{ color: accentColor }} />
@@ -2290,7 +2316,7 @@ export function WatchaPlayer({
                 activeStream.backupStreams.length > 0 && (
                   <div className="pt-2 border-t border-white/10 space-y-1">
                     <p className="text-[11px] text-slate-400 px-1">
-                      {tx('Opções de transmissão', 'Stream options', 'Opciones de transmisión')} ({activeStream.languageLabel || activeStream.label})
+                      Opções de transmissão ({activeStream.languageLabel || activeStream.label})
                     </p>
                     <button
                       type="button"
@@ -2307,7 +2333,7 @@ export function WatchaPlayer({
                           : 'text-slate-300 hover:bg-white/10'
                       }`}
                     >
-                      <span>{tx('Qualidade Principal (#1)', 'Primary quality (#1)', 'Calidad principal (#1)')}</span>
+                      <span>Qualidade Principal (#1)</span>
                       {!activeBackupStream && (
                         <Check className="w-3.5 h-3.5" style={{ color: accentColor }} />
                       )}
@@ -2331,7 +2357,7 @@ export function WatchaPlayer({
                               : 'text-slate-300 hover:bg-white/10'
                           }`}
                         >
-                          <span>{tx('Alternativa', 'Alternative', 'Alternativa')} (#{bIdx + 2})</span>
+                          <span>Alternativa (#{bIdx + 2})</span>
                           {selectedBackup && (
                             <Check className="w-3.5 h-3.5" style={{ color: accentColor }} />
                           )}
@@ -2351,7 +2377,7 @@ export function WatchaPlayer({
                 className="w-full px-2 py-1.5 text-xs font-bold text-white flex items-center gap-1.5 border-b border-white/10 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
-                {tx('Velocidade de Reprodução', 'Playback Speed', 'Velocidad de reproducción')}
+                Velocidade de Reprodução
               </button>
               {PLAYBACK_SPEEDS.map((spd) => (
                 <button
@@ -2384,7 +2410,7 @@ export function WatchaPlayer({
                 className="w-full px-2 py-1.5 text-xs font-bold text-white flex items-center gap-1.5 border-b border-white/10 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
-                {tx('Proporção da Tela', 'Screen Aspect Ratio', 'Proporción de pantalla')}
+                Proporção da Tela
               </button>
               {(Object.keys(aspectLabels) as AspectMode[]).map((mode) => (
                 <button
@@ -2429,9 +2455,9 @@ export function WatchaPlayer({
                 </div>
                 <div>
                   <h3 className="font-display text-base font-bold text-white">
-                    {tx('Reproduzir Diretamente na TV', 'Cast Directly to TV', 'Reproducir directamente en TV')}
+                    Reproduzir Diretamente na TV
                   </h3>
-                  <p className="text-[11px] text-slate-400">{tx('Transmissão para Smart TV e Google Cast', 'Stream to Smart TV and Google Cast', 'Transmitir a Smart TV y Google Cast')}</p>
+                  <p className="text-[11px] text-slate-400">Transmissão para Smart TV e Google Cast</p>
                 </div>
               </div>
               <button
@@ -2440,7 +2466,7 @@ export function WatchaPlayer({
                   setCastStatusMsg(null);
                   setActivePopover('none');
                 }}
-                aria-label={tx('Fechar reprodução na TV', 'Close TV casting', 'Cerrar transmisión a TV')}
+                aria-label="Fechar reprodução na TV"
                 className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -2467,7 +2493,7 @@ export function WatchaPlayer({
                 )}
                 <div className="flex items-center gap-2 mt-1">
                   <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                    {tx('Transmissão Direta', 'Direct stream', 'Transmisión directa')}
+                    Transmissão Direta
                   </span>
                   <span className="text-[11px] text-slate-400 font-mono-tabular">
                     {currentTime ? formatClock(currentTime) : '00:00'}

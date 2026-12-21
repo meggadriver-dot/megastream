@@ -636,13 +636,93 @@ export interface CustomMediaItem {
   updatedAt: string;
 }
 
+export interface McpServerConfig {
+  enabled: boolean;
+  allowFileRead: boolean;
+  allowFileWrite: boolean;
+  allowFileDelete: boolean;
+  allowDirectoryList: boolean;
+  allowedRoots: string[];
+  maxFileSizeKb: number;
+  updatedAt: string;
+}
+
+export type FtpProtocol = 'ftps' | 'ftp';
+
+export interface FtpConnectionConfig {
+  enabled: boolean;
+  protocol: FtpProtocol;
+  host: string;
+  port: number;
+  username: string;
+  remotePath: string;
+  passive: boolean;
+  rejectUnauthorized: boolean;
+  updatedAt: string;
+}
+
+export interface IntegrationConnectionsConfig {
+  mcp: McpServerConfig;
+  ftp: FtpConnectionConfig;
+  updatedAt: string;
+}
+
+export interface IntegrationConnectionSecretsStatus {
+  hasMcpToken: boolean;
+  mcpTokenSource: 'env' | 'custom' | 'none';
+  mcpTokenMask: string;
+  hasFtpPassword: boolean;
+  ftpPasswordSource: 'env' | 'custom' | 'none';
+  ftpPasswordMask: string;
+}
+
+export interface McpActivityLogEntry {
+  id: string;
+  tool: string;
+  targetPath?: string;
+  status: 'ok' | 'denied' | 'error';
+  message: string;
+  timestamp: string;
+}
+
+export interface AdminConnectionsResponse {
+  config: IntegrationConnectionsConfig;
+  secretsStatus: IntegrationConnectionSecretsStatus;
+  mcpEndpointUrl: string;
+  availableRoots: string[];
+  recentActivity: McpActivityLogEntry[];
+}
+
+export interface FtpRemoteEntry {
+  name: string;
+  type: 'file' | 'directory' | 'symlink' | 'other';
+  size: number;
+  modifiedAt: string;
+  path: string;
+}
+
+export interface FtpOperationResult {
+  ok: boolean;
+  latencyMs: number;
+  message: string;
+  remotePath?: string;
+  entries?: FtpRemoteEntry[];
+  uploadedCount?: number;
+  skippedCount?: number;
+  failedFiles?: string[];
+  savedLocalPath?: string;
+  bytesTransferred?: number;
+}
+
 export type AdminTab =
   | 'dashboard'
   | 'site'
   | 'apis'
   | 'players'
+  | 'connections'
   | 'catalog'
   | 'channels'
   | 'users'
   | 'logs';
+
 

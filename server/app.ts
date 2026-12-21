@@ -16,6 +16,7 @@ import { AdminService } from './services/AdminService.ts';
 import { AuthenticationService } from './services/AuthenticationService.ts';
 import { CatalogService } from './services/CatalogService.ts';
 import { ChannelService } from './services/ChannelService.ts';
+import { ConnectionsService } from './services/ConnectionsService.ts';
 import { FavoritesService } from './services/FavoritesService.ts';
 import { HistoryService } from './services/HistoryService.ts';
 import { PlayerService } from './services/PlayerService.ts';
@@ -344,14 +345,17 @@ export function createApiApp(): Express {
   });
 
   app.get('/api/player/hls/:token/playlist.m3u8', async (req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
     await StreamResolverService.handleHlsManifestRequest(req.params.token, req, res);
   });
 
   app.get('/api/player/video/:token', async (req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
     await StreamResolverService.handleHlsManifestRequest(req.params.token, req, res);
   });
 
   app.get('/api/player/hls/:token/seg', async (req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
     const targetUrl = typeof req.query.u === 'string' ? req.query.u : '';
     const sig = typeof req.query.s === 'string' ? req.query.s : '';
     if (!targetUrl) {
@@ -361,6 +365,7 @@ export function createApiApp(): Express {
   });
 
   app.get('/api/player/subtitle/:subId.vtt', async (req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
     await StreamResolverService.handleSubtitleVttRequest(req.params.subId, res);
   });
 
@@ -371,9 +376,11 @@ export function createApiApp(): Express {
       if (sys.requireAuthForPlayer && !req.identity) {
         return res.status(401).json({ error: 'Faça login na plataforma para assistir a este título.' });
       }
+      const bypassCache = req.query.refresh === '1' || req.query.refresh === 'true';
       const payload = await PlayerService.resolveStreamAsync({
         tmdbId: req.params.tmdbId,
         mediaType: 'movie',
+        bypassCache,
       });
       res.json({
         tmdbId: payload.tmdbId,
@@ -408,11 +415,13 @@ export function createApiApp(): Express {
         typeof req.query.episode === 'string' && req.query.episode.trim() !== ''
           ? Number(req.query.episode)
           : undefined;
+      const bypassCache = req.query.refresh === '1' || req.query.refresh === 'true';
       const payload = await PlayerService.resolveStreamAsync({
         tmdbId: req.params.tmdbId,
         mediaType: 'tv',
         seasonNumber,
         episodeNumber,
+        bypassCache,
       });
       res.json({
         tmdbId: payload.tmdbId,
@@ -475,12 +484,14 @@ export function createApiApp(): Express {
         return res.status(400).json({ error: 'URL de transmissão ao vivo inválida.' });
       }
 
+      const bypassCache = req.query.refresh === '1' || req.query.refresh === 'true';
       const resolution = await StreamResolverService.resolveLiveStreamBetterPlayback({
         id,
         kind,
         slug,
         rawUrl: rawUrl || undefined,
         title,
+        bypassCache,
       });
       res.json(resolution);
     } catch (err) {
@@ -833,6 +844,133 @@ export function createApiApp(): Express {
 
   app.get('/api/admin/logs', requireAdmin, (_req, res) => {
     res.json({ items: AdminService.getLogs(120) });
+  });
+
+  // --- External AI Connections: MCP Server & FTP/FTPS ---
+  app.get('/api/mcp', (req, res) => {
+    const cfg = ConnectionsService.getConfig().mcp;
+    if (!cfg.enabled) {
+      return res.status(403).json({ error: 'Servidor MCP desativado no painel administrativo.' });
+    }
+    const customToken =
+      typeof req.headers['x-mcp-token'] === 'string' ? req.headers['x-mcp-token'] : undefined;
+    if (!ConnectionsService.verifyMcpAuthHeader(req.headers.authorization, customToken)) {
+      return res.status(401).json({ error: 'Token MCP inválido ou ausente.' });
+    }
+    res.json({
+      ok: true,
+      name: 'megastream-project-mcp',
+      protocolVersion: '2025-03-26',
+      transport: 'http-jsonrpc',
+    });
+  });
+
+  app.post('/api/mcp', async (req, res) => {
+    const cfg = ConnectionsService.getConfig().mcp;
+    if (!cfg.enabled) {
+      return res.status(403).json({
+        jsonrpc: '2.0',
+        id: req.body?.id ?? null,
+        error: { code: -32001, message: 'Servidor MCP desativado no painel administrativo.' },
+      });
+    }
+    const customToken =
+      typeof req.headers['x-mcp-token'] === 'string' ? req.headers['x-mcp-token'] : undefined;
+    if (!ConnectionsService.verifyMcpAuthHeader(req.headers.authorization, customToken)) {
+      return res.status(401).json({
+        jsonrpc: '2.0',
+        id: req.body?.id ?? null,
+        error: { code: -32002, message: 'Token MCP inválido ou ausente.' },
+      });
+    }
+    const result = await ConnectionsService.handleMcpJsonRpc(req.body);
+    if (result.payload === null) {
+      return res.status(result.status).end();
+    }
+    res.status(result.status).json(result.payload);
+  });
+
+  app.delete('/api/mcp', (_req, res) => {
+    res.status(204).end();
+  });
+
+  app.get('/api/admin/connections', requireAdmin, async (req, res, next) => {
+    try {
+      const payload = await ConnectionsService.getAdminPayloadAsync(
+        req.get('host'),
+        req.protocol,
+        req.headers.authorization,
+        true
+      );
+      res.json(payload);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.put('/api/admin/connections', requireAdmin, (req, res) => {
+    const updated = ConnectionsService.updateConnections(req.body ?? {});
+    res.json({
+      ...updated,
+      mcpEndpointUrl: ConnectionsService.buildEndpointUrl(req.get('host'), req.protocol),
+      recentActivity: ConnectionsService.getRecentActivity(35),
+    });
+  });
+
+  app.post('/api/admin/connections/mcp/token', requireAdmin, (_req, res) => {
+    const generated = ConnectionsService.generateMcpToken();
+    res.json(generated);
+  });
+
+  app.delete('/api/admin/connections/mcp/token', requireAdmin, (_req, res) => {
+    const secretsStatus = ConnectionsService.revokeMcpToken();
+    res.json({ secretsStatus });
+  });
+
+  app.post('/api/admin/connections/ftp/test', requireAdmin, async (req, res) => {
+    const result = await ConnectionsService.testFtpConnection(
+      req.body?.ftp,
+      typeof req.body?.ftpPassword === 'string' ? req.body.ftpPassword : undefined
+    );
+    res.json(result);
+  });
+
+  app.post('/api/admin/connections/ftp/list', requireAdmin, async (req, res) => {
+    const result = await ConnectionsService.listFtpDirectory(
+      typeof req.body?.remotePath === 'string' ? req.body.remotePath : undefined,
+      req.body?.ftp,
+      typeof req.body?.ftpPassword === 'string' ? req.body.ftpPassword : undefined
+    );
+    res.json(result);
+  });
+
+  app.post('/api/admin/connections/ftp/sync', requireAdmin, async (req, res) => {
+    const localPath = typeof req.body?.localPath === 'string' ? req.body.localPath : 'src';
+    const remoteSubPath =
+      typeof req.body?.remoteSubPath === 'string' ? req.body.remoteSubPath : undefined;
+    const result = await ConnectionsService.pushToFtp({
+      localPath,
+      remoteSubPath,
+      overrideConfig: req.body?.ftp,
+      overridePassword:
+        typeof req.body?.ftpPassword === 'string' ? req.body.ftpPassword : undefined,
+    });
+    res.json(result);
+  });
+
+  app.post('/api/admin/connections/ftp/pull', requireAdmin, async (req, res) => {
+    const remoteFilePath =
+      typeof req.body?.remoteFilePath === 'string' ? req.body.remoteFilePath : '';
+    const localTargetPath =
+      typeof req.body?.localTargetPath === 'string' ? req.body.localTargetPath : '';
+    const result = await ConnectionsService.pullFileFromFtp({
+      remoteFilePath,
+      localTargetPath,
+      overrideConfig: req.body?.ftp,
+      overridePassword:
+        typeof req.body?.ftpPassword === 'string' ? req.body.ftpPassword : undefined,
+    });
+    res.json(result);
   });
 
   // --- API 404 & Error Handlers (scoped to /api) ---

@@ -61,10 +61,18 @@ import {
   resolveTmdbGenreForMediaType,
 } from './catalogUtils.ts';
 import {
+  canAttemptStreamRefresh,
   hasNextPlayableCandidate,
   pickNextPlayableCandidate,
   shouldAutoRetryMutedOnPlayError,
+  shouldFailFastOnHlsError,
 } from './playerFailover.ts';
+import {
+  evaluateDirectClientEligibility,
+  isDirectHttpStreamUrl,
+  parseCorsAllowsArbitraryOrigin,
+  PROBE_CLIENT_ORIGIN,
+} from './directPlaybackPolicy.ts';
 import {
   buildStreamBetter451Candidates,
   buildStreamBetterCanonicalUrl,
@@ -1313,6 +1321,178 @@ test('directChannelUtils parses M3U playlists, deduplicates mirrors by quality, 
   assert.ok(cnn);
   assert.equal(cnn.category, 'Notícias');
 });
+
+test('directPlaybackPolicy evaluates CORS headers and direct CDN playback eligibility', () => {
+  assert.equal(isDirectHttpStreamUrl('https://cdn.example.com/movie.mp4'), true);
+  assert.equal(isDirectHttpStreamUrl('/api/player/video/tok'), false);
+
+  assert.equal(parseCorsAllowsArbitraryOrigin('*'), true);
+  assert.equal(parseCorsAllowsArbitraryOrigin(PROBE_CLIENT_ORIGIN), true);
+  assert.equal(parseCorsAllowsArbitraryOrigin(`https://other.invalid, ${PROBE_CLIENT_ORIGIN}`), true);
+  assert.equal(parseCorsAllowsArbitraryOrigin('https://only-upstream.invalid'), false);
+  assert.equal(parseCorsAllowsArbitraryOrigin(null), false);
+
+  assert.equal(
+    evaluateDirectClientEligibility({
+      url: 'https://cdn.example.com/movie.mp4',
+      streamKind: 'video',
+      sendReferer: false,
+      corsAllowed: false,
+    }),
+    true
+  );
+
+  assert.equal(
+    evaluateDirectClientEligibility({
+      url: 'https://cdn.example.com/master.m3u8',
+      streamKind: 'hls',
+      sendReferer: false,
+      corsAllowed: true,
+    }),
+    true
+  );
+
+  assert.equal(
+    evaluateDirectClientEligibility({
+      url: 'https://cdn.example.com/master.m3u8',
+      streamKind: 'hls',
+      sendReferer: false,
+      corsAllowed: false,
+    }),
+    false
+  );
+
+  assert.equal(
+    evaluateDirectClientEligibility({
+      url: 'https://cdn.example.com/movie.mp4',
+      streamKind: 'video',
+      sendReferer: true,
+      corsAllowed: true,
+    }),
+    false
+  );
+
+  assert.equal(
+    evaluateDirectClientEligibility({
+      url: 'http://cdn.example.com/movie.mp4',
+      streamKind: 'video',
+      sendReferer: false,
+      corsAllowed: true,
+    }),
+    false
+  );
+});
+
+test('playerFailover fails fast on external CORS/4xx errors and enforces refresh cooldown limits', () => {
+  assert.equal(
+    shouldFailFastOnHlsError({
+      fatal: true,
+      errorType: 'networkError',
+      errorDetails: 'manifestLoadError',
+      httpStatus: 403,
+      activeStreamUrl: '/api/player/hls/tok/playlist.m3u8',
+    }),
+    true
+  );
+
+  assert.equal(
+    shouldFailFastOnHlsError({
+      fatal: true,
+      errorType: 'networkError',
+      errorDetails: 'manifestLoadError',
+      httpStatus: 0,
+      activeStreamUrl: 'https://cdn.example.com/master.m3u8',
+    }),
+    true
+  );
+
+  assert.equal(
+    shouldFailFastOnHlsError({
+      fatal: true,
+      errorType: 'networkError',
+      errorDetails: 'manifestLoadError',
+      httpStatus: 502,
+      activeStreamUrl: '/api/player/hls/tok/playlist.m3u8',
+    }),
+    false
+  );
+
+  assert.equal(
+    canAttemptStreamRefresh({ refreshAttempts: 0, lastRefreshAt: 0, now: 10_000 }),
+    true
+  );
+  assert.equal(
+    canAttemptStreamRefresh({ refreshAttempts: 1, lastRefreshAt: 9_000, now: 10_000 }),
+    false
+  );
+  assert.equal(
+    canAttemptStreamRefresh({ refreshAttempts: 1, lastRefreshAt: 5_000, now: 10_000 }),
+    true
+  );
+  assert.equal(
+    canAttemptStreamRefresh({ refreshAttempts: 3, lastRefreshAt: 0, now: 50_000 }),
+    false
+  );
+});
+
+test('scoreArchiveSearchDoc rejects unrelated Archive false positives on short titles like A Origem', () => {
+  const falsePositive1 = scoreArchiveSearchDoc(
+    {
+      identifier: 'pfilosofia-a-origem-do-homem',
+      title: 'Pfilosofia a origem do homem',
+      language: 'Portuguese',
+    },
+    { titles: ['A Origem', 'Inception'], releaseYear: '2010', mediaType: 'movie', preferPortuguese: true }
+  );
+  assert.equal(falsePositive1, -1);
+
+  const falsePositive2 = scoreArchiveSearchDoc(
+    {
+      identifier: 'a-origem-do-hulk-dublado',
+      title: 'A Origem do Hulk Dublado',
+      language: 'Portuguese',
+    },
+    { titles: ['A Origem', 'Inception'], releaseYear: '2010', mediaType: 'movie', preferPortuguese: true }
+  );
+  assert.equal(falsePositive2, -1);
+
+  const validMatch = scoreArchiveSearchDoc(
+    {
+      identifier: 'a-origem-dublado-2010-hd',
+      title: 'A Origem Dublado 2010',
+      language: 'Portuguese',
+      year: '2010',
+    },
+    { titles: ['A Origem', 'Inception'], releaseYear: '2010', mediaType: 'movie', preferPortuguese: true }
+  );
+  assert.ok(validMatch > 0);
+});
+
+test('consolidateAudioOptionsByLanguage keeps direct CDN URLs ahead of proxy URLs with proxy backup', () => {
+  const consolidated = consolidateAudioOptionsByLanguage([
+    {
+      id: 'proxy-pt',
+      label: 'Dublado (PT-BR)',
+      languageLabel: 'Dublado (PT-BR)',
+      lang: 'pt-br',
+      streamUrl: '/api/player/hls/tok1/playlist.m3u8',
+      streamKind: 'hls',
+    },
+    {
+      id: 'direct-pt',
+      label: 'Dublado (PT-BR)',
+      languageLabel: 'Dublado (PT-BR)',
+      lang: 'pt-br',
+      streamUrl: 'https://cdn.example.com/pt/master.m3u8',
+      streamKind: 'hls',
+    },
+  ]);
+
+  assert.equal(consolidated.length, 1);
+  assert.equal(consolidated[0].streamUrl, 'https://cdn.example.com/pt/master.m3u8');
+  assert.equal(consolidated[0].backupStreams?.[0]?.streamUrl, '/api/player/hls/tok1/playlist.m3u8');
+});
+
 
 
 

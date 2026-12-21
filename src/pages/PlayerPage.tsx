@@ -150,6 +150,25 @@ export function PlayerPage() {
   const authPending = runtimeSettings.requireAuthForPlayer && authLoading;
   const authBlocked = runtimeSettings.requireAuthForPlayer && !authLoading && !firebaseUser;
 
+  const fetchStreamPayload = useCallback(
+    async (bypassCache: boolean): Promise<CleanStreamPayload | null> => {
+      if (!tmdbId || authPending || authBlocked) return null;
+      const params = new URLSearchParams();
+      if (mediaType === 'tv') {
+        params.set('season', String(seasonParam));
+        params.set('episode', String(episodeParam));
+      }
+      if (bypassCache) {
+        params.set('refresh', '1');
+      }
+      const queryStr = params.toString();
+      return apiRequest<CleanStreamPayload>(
+        `/api/player/${mediaType}/${tmdbId}${queryStr ? `?${queryStr}` : ''}`
+      );
+    },
+    [tmdbId, authPending, authBlocked, mediaType, seasonParam, episodeParam]
+  );
+
   const loadEmbed = useCallback(async () => {
     if (!tmdbId || authPending || authBlocked) return;
     setEmbedData(null);
@@ -157,15 +176,8 @@ export function PlayerPage() {
     setPlayerTimedOut(false);
     setErrorMsg(null);
     try {
-      const params = new URLSearchParams();
-      if (mediaType === 'tv') {
-        params.set('season', String(seasonParam));
-        params.set('episode', String(episodeParam));
-      }
-      const queryStr = params.toString();
-      const res = await apiRequest<CleanStreamPayload>(
-        `/api/player/${mediaType}/${tmdbId}${queryStr ? `?${queryStr}` : ''}`
-      );
+      const res = await fetchStreamPayload(false);
+      if (!res) return;
       setEmbedData(res);
       if (res.streamUnavailableReason) {
         setErrorMsg(res.streamUnavailableReason);
@@ -175,7 +187,28 @@ export function PlayerPage() {
       setErrorMsg(err instanceof Error ? err.message : 'Não foi possível iniciar a reprodução.');
       setPlayerLoading(false);
     }
-  }, [tmdbId, authPending, authBlocked, mediaType, seasonParam, episodeParam]);
+  }, [tmdbId, authPending, authBlocked, fetchStreamPayload]);
+
+  const handleRefreshStreams = useCallback(async (): Promise<boolean> => {
+    try {
+      const res = await fetchStreamPayload(true);
+      if (
+        res &&
+        res.embedUrl &&
+        !res.streamUnavailableReason &&
+        (res.audioOptions?.length ?? 0) > 0
+      ) {
+        setErrorMsg(null);
+        setPlayerTimedOut(false);
+        setFallbackActivityNonce((n) => n + 1);
+        setEmbedData(res);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }, [fetchStreamPayload]);
 
   useEffect(() => {
     void loadEmbed();
@@ -564,7 +597,7 @@ export function PlayerPage() {
               <>
                 {embedData?.embedUrl && !errorMsg && (
                   <WatchaPlayer
-                    key={`${embedData.embedUrl}-${reloadNonce}`}
+                    key={`${mediaType}-${tmdbId}-${seasonParam}-${episodeParam}-${reloadNonce}`}
                     streamUrl={embedData.embedUrl}
                     streamKind={streamKind}
                     sandboxPolicy={embedData.sandboxPolicy}
@@ -613,6 +646,7 @@ export function PlayerPage() {
                       setPlayerTimedOut(false);
                       setFallbackActivityNonce((n) => n + 1);
                     }}
+                    onRefreshStreams={handleRefreshStreams}
                     onStreamError={(msg) => {
                       setPlayerLoading(false);
                       setErrorMsg(msg);

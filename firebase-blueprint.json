@@ -263,15 +263,60 @@
     },
     "AdminSecrets": {
       "title": "AdminSecrets",
-      "description": "Admin-only runtime API token overrides for TMDB, Gemini, and StreamBetter.",
+      "description": "Admin-only runtime API token overrides for TMDB, Gemini, StreamBetter, MCP token hash, and FTP password.",
       "type": "object",
       "properties": {
         "tmdbAccessToken": { "type": "string", "maxLength": 500 },
         "geminiApiKey": { "type": "string", "maxLength": 500 },
         "streamBetterApiKey": { "type": "string", "maxLength": 500 },
+        "mcpTokenHash": { "type": "string", "maxLength": 128 },
+        "mcpTokenMask": { "type": "string", "maxLength": 40 },
+        "ftpPassword": { "type": "string", "maxLength": 500 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["updatedAt"]
+    },
+    "IntegrationConnections": {
+      "title": "IntegrationConnections",
+      "description": "Admin-only MCP server and FTP/FTPS connection settings for external AI and editor integrations.",
+      "type": "object",
+      "properties": {
+        "mcp": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "allowFileRead": { "type": "boolean" },
+            "allowFileWrite": { "type": "boolean" },
+            "allowFileDelete": { "type": "boolean" },
+            "allowDirectoryList": { "type": "boolean" },
+            "allowedRoots": {
+              "type": "array",
+              "maxItems": 10,
+              "items": { "type": "string", "maxLength": 32 }
+            },
+            "maxFileSizeKb": { "type": "number" },
+            "updatedAt": { "type": "string", "maxLength": 40 }
+          },
+          "required": ["enabled", "allowFileRead", "allowFileWrite", "allowFileDelete", "allowDirectoryList", "allowedRoots", "maxFileSizeKb"]
+        },
+        "ftp": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "protocol": { "type": "string", "enum": ["ftps", "ftp"] },
+            "host": { "type": "string", "maxLength": 253 },
+            "port": { "type": "number" },
+            "username": { "type": "string", "maxLength": 120 },
+            "remotePath": { "type": "string", "maxLength": 300 },
+            "passive": { "type": "boolean" },
+            "rejectUnauthorized": { "type": "boolean" },
+            "updatedAt": { "type": "string", "maxLength": 40 }
+          },
+          "required": ["enabled", "protocol", "host", "port", "username", "remotePath", "passive", "rejectUnauthorized"]
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mcp", "ftp", "updatedAt"]
     }
   },
   "firestore": {
@@ -322,6 +367,10 @@
     "/adminSecrets/{secretId}": {
       "schema": { "$ref": "#/entities/AdminSecrets" },
       "description": "Admin-only API key overrides never exposed to non-admin users."
+    },
+    "/integrationConnections/{configId}": {
+      "schema": { "$ref": "#/entities/IntegrationConnections" },
+      "description": "Admin-only MCP server and FTP/FTPS settings for external AI and editor tools."
     }
   }
 }

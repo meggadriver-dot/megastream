@@ -488,9 +488,13 @@ function consolidateAudioOptionsByLanguage(options) {
   );
   const filtered = hasDirectStream ? options.filter((opt) => opt.streamKind === "hls" || opt.streamKind === "video") : options;
   const ordered = [...filtered].sort((a, b) => {
-    const aDirect = a.streamKind === "iframe" ? 1 : 0;
-    const bDirect = b.streamKind === "iframe" ? 1 : 0;
-    return aDirect - bDirect;
+    const rankOpt = (opt) => {
+      if (opt.streamKind === "iframe") return 4;
+      const isDirect = /^https?:\/\//i.test((opt.streamUrl || "").trim());
+      if (opt.streamKind === "hls") return isDirect ? 0 : 1;
+      return isDirect ? 2 : 3;
+    };
+    return rankOpt(a) - rankOpt(b);
   });
   const grouped = /* @__PURE__ */ new Map();
   const seenUrlsByGroup = /* @__PURE__ */ new Map();
@@ -3321,32 +3325,62 @@ function toJoinedString(val) {
   if (Array.isArray(val)) return val.map((v) => String(v ?? "")).join(" ");
   return "";
 }
+function expandSpellingVariants(title) {
+  const out = [title];
+  if (/\bcolour\b/i.test(title)) {
+    out.push(title.replace(/\bcolour\b/gi, "color"));
+  } else if (/\bcolor\b/i.test(title)) {
+    out.push(title.replace(/\bcolor\b/gi, "colour"));
+  }
+  return out;
+}
 function hasStrongTitleMatch(candidateText, titleVariants) {
   const normCandidate = normalizeMediaSearchText(candidateText);
   if (!normCandidate) return { matched: false, score: 0 };
-  const candidateTokens = new Set(normCandidate.split(/\s+/).filter(Boolean));
+  const candidateTokensList = normCandidate.split(/\s+/).filter(Boolean);
+  const candidateTokens = new Set(candidateTokensList);
   let bestScore = 0;
-  for (const rawTitle of titleVariants) {
+  const expandedVariants = titleVariants.flatMap(expandSpellingVariants);
+  for (const rawTitle of expandedVariants) {
     const normTitle = normalizeMediaSearchText(rawTitle);
     if (!normTitle || normTitle.length < 2) continue;
-    if (normCandidate === normTitle || normCandidate.startsWith(`${normTitle} `) || normCandidate.includes(` ${normTitle} `) || normCandidate.endsWith(` ${normTitle}`)) {
+    const rawTokenCount = normTitle.split(/\s+/).filter(Boolean).length;
+    const meaningfulTokens = extractMediaTitleTokens(rawTitle);
+    const isShortTitle = meaningfulTokens.length <= 1;
+    if (normCandidate === normTitle) {
       bestScore = Math.max(bestScore, 1);
       continue;
     }
+    if (!isShortTitle && (normCandidate.startsWith(`${normTitle} `) || normCandidate.includes(` ${normTitle} `) || normCandidate.endsWith(` ${normTitle}`))) {
+      bestScore = Math.max(bestScore, 1);
+      continue;
+    }
+    if (isShortTitle && normCandidate.startsWith(`${normTitle} `)) {
+      const trailing = normCandidate.slice(normTitle.length + 1).trim();
+      if (/^(?:dublado|legendado|completo|completa|full|hd|4k|1080p|720p|480p|pt|ptbr|pt-br|en|es|(?:19|20)\d{2}|(?:\d{1,2}[aªoº]?\s*)?(?:temporada|temp|season)|s\d{1,2}|t\d{1,2}|ep?\s*\d{1,3}|capitulo|episodio)\b/i.test(
+        trailing
+      )) {
+        bestScore = Math.max(bestScore, 0.96);
+        continue;
+      }
+    }
     const compactCandidate = normCandidate.replace(/\s+/g, "");
     const compactTitle = normTitle.replace(/\s+/g, "");
-    if (compactTitle.length >= 6 && compactCandidate.includes(compactTitle)) {
+    if (!isShortTitle && compactTitle.length >= 6 && compactCandidate.includes(compactTitle)) {
       bestScore = Math.max(bestScore, 0.95);
       continue;
     }
-    const tokens = extractMediaTitleTokens(rawTitle);
-    if (tokens.length === 0) continue;
+    if (meaningfulTokens.length === 0) continue;
     let hits = 0;
-    for (const t of tokens) {
+    for (const t of meaningfulTokens) {
       if (candidateTokens.has(t)) hits += 1;
     }
-    const ratio = hits / tokens.length;
-    if (tokens.length <= 2 && hits === tokens.length || tokens.length >= 3 && ratio >= 0.8) {
+    const ratio = hits / meaningfulTokens.length;
+    if (meaningfulTokens.length === 1) {
+      if (hits === 1 && candidateTokensList.length <= rawTokenCount + 2) {
+        bestScore = Math.max(bestScore, 0.78);
+      }
+    } else if (meaningfulTokens.length === 2 && hits === 2 || meaningfulTokens.length >= 3 && ratio >= 0.8) {
       bestScore = Math.max(bestScore, ratio * 0.9);
     }
   }
@@ -4187,7 +4221,7 @@ var SiteConfigServiceImpl = class {
 var SiteConfigService = new SiteConfigServiceImpl();
 
 // server/services/StreamResolverService.ts
-import crypto from "node:crypto";
+import crypto2 from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { Readable } from "node:stream";
 
@@ -4299,6 +4333,30 @@ function verifySegmentUrl(sessionToken, segmentUrl, providedSig, secretOverride)
   if (!sessionToken || !segmentUrl || !providedSig) return false;
   const expected = signSegmentUrl(sessionToken, segmentUrl, secretOverride);
   return safeEqualStrings(providedSig, expected);
+}
+
+// shared/directPlaybackPolicy.ts
+var PROBE_CLIENT_ORIGIN = "https://megastream-client.invalid";
+function parseCorsAllowsArbitraryOrigin(headerValue, probedOrigin = PROBE_CLIENT_ORIGIN) {
+  const raw = (headerValue || "").trim();
+  if (!raw) return false;
+  if (raw === "*") return true;
+  const target = probedOrigin.trim().toLowerCase();
+  const entries = raw.split(",").map((item) => item.trim().toLowerCase()).filter(Boolean);
+  return entries.includes("*") || entries.includes(target);
+}
+function evaluateDirectClientEligibility(params) {
+  const cleanUrl = (params.url || "").trim();
+  if (!/^https:\/\//i.test(cleanUrl)) {
+    return false;
+  }
+  if (params.streamKind === "iframe" || params.sendReferer) {
+    return false;
+  }
+  if (params.streamKind === "video") {
+    return true;
+  }
+  return Boolean(params.corsAllowed);
 }
 
 // shared/directChannelUtils.ts
@@ -4459,6 +4517,251 @@ function parseDirectChannelM3u(playlistText, includeAdult = false) {
   return Array.from(groupsMap.values());
 }
 
+// server/services/PlutoTvService.ts
+import crypto from "node:crypto";
+var DESKTOP_CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+var BRAZIL_GEO_IP = "177.71.0.1";
+var PlutoTvServiceImpl = class {
+  constructor() {
+    this.sessionCache = null;
+    this.liveGroupsCache = null;
+  }
+  async getSession(forceRefresh = false, signal) {
+    if (!forceRefresh && this.sessionCache && this.sessionCache.expiresAt > Date.now()) {
+      return this.sessionCache;
+    }
+    const clientId = this.sessionCache?.clientId || crypto.randomUUID();
+    const sid = crypto.randomUUID();
+    const bootUrl = `https://boot.pluto.tv/v4/start?appName=web&appVersion=8.0.0&deviceVersion=124.0.0&deviceModel=web&deviceMake=chrome&deviceType=web&clientID=${encodeURIComponent(clientId)}&clientModelNumber=1.0.0`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5e3);
+    const onAbort = () => controller.abort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      const res = await fetch(bootUrl, {
+        signal: controller.signal,
+        headers: {
+          "User-Agent": DESKTOP_CHROME_UA,
+          "X-Forwarded-For": BRAZIL_GEO_IP,
+          Accept: "application/json"
+        }
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (!data?.sessionToken || !data.servers?.stitcher || !data.servers?.vod) {
+        return null;
+      }
+      const session = {
+        sessionToken: data.sessionToken,
+        vodServer: data.servers.vod,
+        searchServer: data.servers.search || "",
+        channelsServer: data.servers.channels || "",
+        stitcherServer: data.servers.stitcher,
+        clientId,
+        sid,
+        expiresAt: Date.now() + 25 * 6e4
+      };
+      this.sessionCache = session;
+      return session;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    }
+  }
+  buildVodMasterM3u8Url(session, episodeId) {
+    return `${session.stitcherServer}/v2/stitch/hls/episode/${encodeURIComponent(episodeId)}/master.m3u8?advertisingId=&appName=web&appVersion=8.0.0&deviceDNT=0&deviceId=${encodeURIComponent(session.clientId)}&deviceMake=Chrome&deviceModel=web&deviceType=web&deviceVersion=124.0.0&includeExtendedEvents=false&sid=${encodeURIComponent(session.sid)}&jwt=${encodeURIComponent(session.sessionToken)}&masterJWTPassthrough=true`;
+  }
+  buildChannelMasterM3u8Url(session, channelId) {
+    return `${session.stitcherServer}/v2/stitch/hls/channel/${encodeURIComponent(channelId)}/master.m3u8?advertisingId=&appName=web&appVersion=8.0.0&deviceDNT=0&deviceId=${encodeURIComponent(session.clientId)}&deviceMake=Chrome&deviceModel=web&deviceType=web&deviceVersion=124.0.0&includeExtendedEvents=false&sid=${encodeURIComponent(session.sid)}&jwt=${encodeURIComponent(session.sessionToken)}&masterJWTPassthrough=true`;
+  }
+  matchesPlutoTitle(itemName, candidates) {
+    const normItem = normalizeMediaSearchText(itemName || "");
+    if (!normItem || normItem.length < 2) return false;
+    for (const raw of candidates) {
+      const normTarget = normalizeMediaSearchText(raw);
+      if (!normTarget || normTarget.length < 2) continue;
+      if (normItem === normTarget) return true;
+      if (normTarget.length >= 6 && (normItem.startsWith(`${normTarget} `) || normItem.includes(`: ${normTarget}`))) {
+        return true;
+      }
+      if (raw && (itemName || "").toLowerCase().startsWith(`${raw.toLowerCase()}:`)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  async resolveVodStreams(params) {
+    const session = await this.getSession(false, params.signal);
+    if (!session || !session.searchServer) return [];
+    const queries = Array.from(
+      new Set(
+        [params.ptTitle, params.title, params.originalTitle].map((t) => (t || "").trim()).filter((t) => t.length >= 2)
+      )
+    );
+    if (queries.length === 0) return [];
+    const targetType = params.mediaType === "tv" ? "series" : "movie";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5500);
+    const onAbort = () => controller.abort();
+    params.signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      const searchRes = await fetch(
+        `${session.searchServer}/v1/search?q=${encodeURIComponent(queries[0])}&limit=12`,
+        {
+          signal: controller.signal,
+          headers: {
+            Authorization: `Bearer ${session.sessionToken}`,
+            "User-Agent": DESKTOP_CHROME_UA,
+            Accept: "application/json"
+          }
+        }
+      );
+      if (!searchRes.ok) return [];
+      const searchJson = await searchRes.json().catch(() => null);
+      const items = (searchJson?.data || []).filter(
+        (it) => it?.id && it.type === targetType && this.matchesPlutoTitle(it.name, queries)
+      );
+      if (items.length === 0) return [];
+      const out = [];
+      const picked = items[0];
+      if (targetType === "movie") {
+        if (picked.slug) {
+          const slugRes = await fetch(
+            `${session.vodServer}/v4/vod/slugs/${encodeURIComponent(picked.slug)}`,
+            {
+              signal: controller.signal,
+              headers: {
+                Authorization: `Bearer ${session.sessionToken}`,
+                "User-Agent": DESKTOP_CHROME_UA,
+                Accept: "application/json"
+              }
+            }
+          ).catch(() => null);
+          const slugJson = await slugRes?.json().catch(() => null);
+          const episodeId = slugJson?._id || picked.id;
+          out.push({
+            m3u8Url: this.buildVodMasterM3u8Url(session, episodeId),
+            posterUrl: slugJson?.featuredImage?.path || null,
+            langCode: "pt-br"
+          });
+          return out;
+        }
+        out.push({
+          m3u8Url: this.buildVodMasterM3u8Url(session, picked.id),
+          posterUrl: null,
+          langCode: "pt-br"
+        });
+        return out;
+      }
+      const targetSeason = params.season ?? 1;
+      const targetEpisode = params.episode ?? 1;
+      for (const candidateSeries of items.slice(0, 3)) {
+        const sRes = await fetch(
+          `${session.vodServer}/v4/vod/series/${encodeURIComponent(candidateSeries.id)}/seasons?offset=100&page=1`,
+          {
+            signal: controller.signal,
+            headers: {
+              Authorization: `Bearer ${session.sessionToken}`,
+              "User-Agent": DESKTOP_CHROME_UA,
+              Accept: "application/json"
+            }
+          }
+        ).catch(() => null);
+        if (!sRes?.ok) continue;
+        const sJson = await sRes.json().catch(() => null);
+        const seasons = sJson?.seasons || [];
+        let foundEp;
+        for (const s of seasons) {
+          if (typeof s.number === "number" && s.number !== targetSeason && seasons.length > 1) {
+            continue;
+          }
+          foundEp = (s.episodes || []).find((ep) => ep.number === targetEpisode);
+          if (foundEp?._id) break;
+        }
+        if (!foundEp?._id) {
+          const allEps = seasons.flatMap((s) => s.episodes || []);
+          foundEp = allEps.find(
+            (ep) => ep.number === targetEpisode && (typeof ep.season !== "number" || ep.season === targetSeason)
+          );
+        }
+        if (foundEp?._id) {
+          out.push({
+            m3u8Url: this.buildVodMasterM3u8Url(session, foundEp._id),
+            posterUrl: sJson?.featuredImage?.path || null,
+            langCode: "pt-br"
+          });
+          break;
+        }
+      }
+      return out;
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+      params.signal?.removeEventListener("abort", onAbort);
+    }
+  }
+  async getLiveBrazilChannelGroups(forceRefresh = false) {
+    if (!forceRefresh && this.liveGroupsCache && this.liveGroupsCache.expiresAt > Date.now()) {
+      return this.liveGroupsCache.groups;
+    }
+    const session = await this.getSession(forceRefresh);
+    if (!session || !session.channelsServer) return [];
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5500);
+    try {
+      const res = await fetch(`${session.channelsServer}/v2/guide/channels?limit=250`, {
+        signal: controller.signal,
+        headers: {
+          Authorization: `Bearer ${session.sessionToken}`,
+          "User-Agent": DESKTOP_CHROME_UA,
+          Accept: "application/json"
+        }
+      });
+      if (!res.ok) return [];
+      const payload = await res.json().catch(() => null);
+      const groups = [];
+      for (const ch of payload?.data || []) {
+        if (!ch?.id || !ch?.name) continue;
+        const displayName = cleanDirectChannelDisplayName(ch.name);
+        const matchKey = normalizeChannelMatchKey(displayName);
+        if (!matchKey || matchKey.length < 2) continue;
+        const streamUrl = this.buildChannelMasterM3u8Url(session, ch.id);
+        const logoUrl = ch.colorLogoPNG?.path || ch.solidLogoPNG?.path || ch.logo?.path;
+        const groupTitle = ch.category || "Pluto TV Brasil";
+        groups.push({
+          id: `direct_ch_${matchKey}`,
+          matchKey,
+          matchKeys: buildChannelMatchKeys(displayName),
+          name: displayName,
+          category: mapIptvGroupToChannelCategory(groupTitle, displayName),
+          logoUrl: logoUrl && /^https?:\/\//i.test(logoUrl) ? logoUrl : void 0,
+          groupTitle,
+          candidates: [
+            {
+              url: streamUrl,
+              qualityScore: 165,
+              isHttps: true
+            }
+          ]
+        });
+      }
+      this.liveGroupsCache = {
+        expiresAt: Date.now() + 15 * 6e4,
+        groups
+      };
+      return groups;
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+};
+var PlutoTvService = new PlutoTvServiceImpl();
+
 // server/services/DirectChannelsService.ts
 var DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 var DirectChannelsServiceImpl = class {
@@ -4499,12 +4802,13 @@ var DirectChannelsServiceImpl = class {
       signal?.removeEventListener("abort", onParentAbort);
     }
   }
-  async getChannelGroups(includeAdult) {
+  async getChannelGroups(includeAdult, bypassCache = false) {
     const now = Date.now();
-    if (this.groupsCache && this.groupsCache.includeAdult === includeAdult && now - this.groupsCache.fetchedAt < this.listTtlMs) {
+    if (!bypassCache && this.groupsCache && this.groupsCache.includeAdult === includeAdult && now - this.groupsCache.fetchedAt < this.listTtlMs) {
       return this.groupsCache.groups;
     }
     const [
+      plutoLiveGroups,
       brText,
       plutoBrText,
       freeTvBrText,
@@ -4520,6 +4824,7 @@ var DirectChannelsServiceImpl = class {
       catKidsText,
       porText
     ] = await Promise.all([
+      PlutoTvService.getLiveBrazilChannelGroups(bypassCache).catch(() => []),
       this.fetchPlaylistText(DIRECT_IPTV_PLAYLIST_URLS.brazil),
       this.fetchPlaylistText(DIRECT_IPTV_PLAYLIST_URLS.plutoBrazil),
       this.fetchPlaylistText(DIRECT_IPTV_PLAYLIST_URLS.freeTvBrazil),
@@ -4563,6 +4868,7 @@ var DirectChannelsServiceImpl = class {
         }
       }
     };
+    addGroups(plutoLiveGroups, 34);
     addGroups(parseDirectChannelM3u(brText, includeAdult), 30);
     addGroups(parseDirectChannelM3u(plutoBrText, includeAdult), 28);
     addGroups(parseDirectChannelM3u(freeTvBrText, includeAdult), 22);
@@ -4591,10 +4897,18 @@ var DirectChannelsServiceImpl = class {
     return groups;
   }
   async probeDirectHlsUrl(url, timeoutMs = 3200) {
-    if (!/^https?:\/\//i.test(url)) return false;
-    const cacheKey = `direct_probe:${url}`;
-    const cached = CacheService.get(cacheKey);
-    if (cached !== null) return cached.ok;
+    const res = await this.probeDirectHlsWithCors(url, timeoutMs);
+    return res.ok;
+  }
+  async probeDirectHlsWithCors(url, timeoutMs = 3200, bypassCache = false) {
+    if (!/^https?:\/\//i.test(url)) return { ok: false, directClientOk: false };
+    const cacheKey = `direct_probe_v2:${url}`;
+    if (!bypassCache) {
+      const cached = CacheService.get(
+        cacheKey
+      );
+      if (cached !== null) return cached;
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -4603,54 +4917,110 @@ var DirectChannelsServiceImpl = class {
         signal: controller.signal,
         headers: {
           "User-Agent": DESKTOP_UA,
+          Origin: PROBE_CLIENT_ORIGIN,
           Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*"
         }
       });
       if (!res.ok) {
         await res.body?.cancel().catch(() => {
         });
-        CacheService.set(cacheKey, { ok: false }, 3 * 60 * 1e3);
-        return false;
+        const fail = { ok: false, directClientOk: false };
+        CacheService.set(cacheKey, fail, 3 * 60 * 1e3);
+        return fail;
       }
+      const finalUrl = res.url || url;
+      const acao = res.headers.get("access-control-allow-origin");
+      const corsAllowed = parseCorsAllowsArbitraryOrigin(acao, PROBE_CLIENT_ORIGIN);
       const ct = (res.headers.get("content-type") || "").toLowerCase();
       if (ct.includes("text/html") || ct.includes("application/xhtml")) {
         await res.body?.cancel().catch(() => {
         });
-        CacheService.set(cacheKey, { ok: false }, 5 * 60 * 1e3);
-        return false;
+        const fail = { ok: false, directClientOk: false };
+        CacheService.set(cacheKey, fail, 5 * 60 * 1e3);
+        return fail;
       }
       if (ct.includes("video/mp2t") || ct.includes("video/mp4")) {
         await res.body?.cancel().catch(() => {
         });
-        CacheService.set(cacheKey, { ok: true }, this.probeTtlMs);
-        return true;
+        const result2 = {
+          ok: true,
+          finalUrl,
+          directClientOk: evaluateDirectClientEligibility({
+            url: finalUrl,
+            streamKind: "hls",
+            sendReferer: false,
+            corsAllowed
+          })
+        };
+        CacheService.set(cacheKey, result2, this.probeTtlMs);
+        return result2;
       }
       const reader = res.body?.getReader();
       let headText = "";
       if (reader) {
         const decoder = new TextDecoder();
         let bytes = 0;
-        while (bytes < 2048) {
+        while (bytes < 4096) {
           const chunk = await reader.read();
           if (chunk.done) break;
           bytes += chunk.value?.byteLength ?? 0;
           headText += decoder.decode(chunk.value, { stream: true });
-          if (headText.includes("#EXTM3U")) break;
+          if (headText.includes("#EXTM3U") && bytes >= 512) break;
         }
         await reader.cancel().catch(() => {
         });
       }
       const lower = headText.trim().toLowerCase();
       if (lower.startsWith("<!doctype") || lower.startsWith("<html")) {
-        CacheService.set(cacheKey, { ok: false }, 5 * 60 * 1e3);
-        return false;
+        const fail = { ok: false, directClientOk: false };
+        CacheService.set(cacheKey, fail, 5 * 60 * 1e3);
+        return fail;
       }
       const ok = headText.includes("#EXTM3U") || ct.includes("mpegurl") || ct.includes("octet-stream");
-      CacheService.set(cacheKey, { ok }, ok ? this.probeTtlMs : 3 * 60 * 1e3);
-      return ok;
+      let directClientOk = ok && evaluateDirectClientEligibility({
+        url: finalUrl,
+        streamKind: "hls",
+        sendReferer: false,
+        corsAllowed
+      });
+      if (ok && directClientOk) {
+        const firstChild = headText.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith("#"));
+        if (firstChild) {
+          try {
+            const childUrl = new URL(firstChild, finalUrl).toString();
+            const childRes = await fetch(childUrl, {
+              method: "GET",
+              redirect: "follow",
+              signal: controller.signal,
+              headers: {
+                "User-Agent": DESKTOP_UA,
+                Origin: PROBE_CLIENT_ORIGIN,
+                Range: "bytes=0-1024"
+              }
+            });
+            await childRes.body?.cancel().catch(() => {
+            });
+            const childCors = parseCorsAllowsArbitraryOrigin(
+              childRes.headers.get("access-control-allow-origin"),
+              PROBE_CLIENT_ORIGIN
+            );
+            if (!childRes.ok && childRes.status !== 206) {
+              directClientOk = false;
+            } else if (!childCors) {
+              directClientOk = false;
+            }
+          } catch {
+            directClientOk = false;
+          }
+        }
+      }
+      const result = { ok, directClientOk, finalUrl };
+      CacheService.set(cacheKey, result, ok ? this.probeTtlMs : 3 * 60 * 1e3);
+      return result;
     } catch {
-      CacheService.set(cacheKey, { ok: false }, 2 * 60 * 1e3);
-      return false;
+      const fail = { ok: false, directClientOk: false };
+      CacheService.set(cacheKey, fail, 2 * 60 * 1e3);
+      return fail;
     } finally {
       clearTimeout(timer);
     }
@@ -4736,9 +5106,9 @@ var DirectChannelsServiceImpl = class {
     }
     return verified;
   }
-  async resolveWorkingStreams(params) {
+  async resolveWorkingStreamCandidates(params) {
     const includeAdult = SystemSettingsService.getSettings().includeAdult;
-    const groups = await this.getChannelGroups(includeAdult);
+    const groups = await this.getChannelGroups(includeAdult, Boolean(params.bypassCache));
     const candidateUrls = [];
     const pushUrl = (u) => {
       if (u && /^https?:\/\//i.test(u) && !candidateUrls.includes(u)) {
@@ -4765,9 +5135,11 @@ var DirectChannelsServiceImpl = class {
     for (const g of groups) {
       const matches = searchKeys.has(g.matchKey) || g.matchKeys.some((k) => searchKeys.has(k));
       if (matches) {
-        const cached = this.verifiedMap.get(g.matchKey);
-        if (cached && cached.verifiedUrls.length > 0) {
-          for (const u of cached.verifiedUrls) pushUrl(u);
+        if (!params.bypassCache) {
+          const cached = this.verifiedMap.get(g.matchKey);
+          if (cached && cached.verifiedUrls.length > 0) {
+            for (const u of cached.verifiedUrls) pushUrl(u);
+          }
         }
         for (const c of g.candidates) pushUrl(c.url);
       }
@@ -4775,13 +5147,20 @@ var DirectChannelsServiceImpl = class {
     if (candidateUrls.length === 0) return [];
     const working = [];
     for (const u of candidateUrls.slice(0, 6)) {
-      const ok = await this.probeDirectHlsUrl(u, 3200);
-      if (ok) {
-        working.push(u);
+      const res = await this.probeDirectHlsWithCors(u, 3200, Boolean(params.bypassCache));
+      if (res.ok) {
+        working.push({
+          url: res.finalUrl || u,
+          directClientOk: res.directClientOk
+        });
         if (working.length >= 3) break;
       }
     }
     return working;
+  }
+  async resolveWorkingStreams(params) {
+    const candidates = await this.resolveWorkingStreamCandidates(params);
+    return candidates.map((c) => c.url);
   }
   matchEpgForDirectChannel(channel, epgMap) {
     const slugDash = channel.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -5429,7 +5808,7 @@ var StreamBetterServiceImpl = class {
 var StreamBetterService = new StreamBetterServiceImpl();
 
 // server/services/StreamResolverService.ts
-var DESKTOP_CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+var DESKTOP_CHROME_UA2 = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 var StreamResolverServiceImpl = class {
   constructor() {
     this.hlsSessions = /* @__PURE__ */ new Map();
@@ -5449,12 +5828,12 @@ var StreamResolverServiceImpl = class {
     const streamKind = params.streamKind === "video" ? "video" : "hls";
     const sendReferer = params.sendReferer !== false;
     const sendUserAgent = params.sendUserAgent !== false;
-    const effectiveUa = params.userAgent?.trim() || DESKTOP_CHROME_UA;
+    const effectiveUa = params.userAgent?.trim() || DESKTOP_CHROME_UA2;
     const token = signStreamSessionToken({
       u: params.upstreamUrl,
       r: params.referer || void 0,
       o: params.origin || void 0,
-      ua: effectiveUa !== DESKTOP_CHROME_UA ? effectiveUa : void 0,
+      ua: effectiveUa !== DESKTOP_CHROME_UA2 ? effectiveUa : void 0,
       sr: sendReferer,
       sua: sendUserAgent,
       k: streamKind
@@ -5504,7 +5883,7 @@ var StreamResolverServiceImpl = class {
       sendReferer: decoded.sr,
       sendUserAgent: decoded.sua !== false,
       streamKind: decoded.k === "video" ? "video" : "hls",
-      userAgent: decoded.ua || DESKTOP_CHROME_UA,
+      userAgent: decoded.ua || DESKTOP_CHROME_UA2,
       createdAt: Date.now()
     };
     if (this.hlsSessions.size > 400) {
@@ -5586,18 +5965,30 @@ var StreamResolverServiceImpl = class {
     try {
       parsed = new URL(params.url);
     } catch {
-      return { ok: false, kind: params.expectedKind, sendReferer: true };
+      return {
+        ok: false,
+        kind: params.expectedKind,
+        sendReferer: Boolean(params.referer),
+        corsAllowed: false,
+        directClientOk: false
+      };
     }
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:" || !isSafePublicHost(parsed.hostname) || isAdOrTrackerHost(parsed.hostname)) {
-      return { ok: false, kind: params.expectedKind, sendReferer: true };
+      return {
+        ok: false,
+        kind: params.expectedKind,
+        sendReferer: Boolean(params.referer),
+        corsAllowed: false,
+        directClientOk: false
+      };
     }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5e3);
     const onParentAbort = () => controller.abort();
     params.signal?.addEventListener("abort", onParentAbort, { once: true });
     const useUa = params.sendUserAgent !== false;
-    const uaValue = params.userAgent?.trim() || DESKTOP_CHROME_UA;
-    const runAttempt = async (withReferer) => {
+    const uaValue = params.userAgent?.trim() || DESKTOP_CHROME_UA2;
+    const runAttempt = async (withReferer, sendProbeOrigin) => {
       const headers = {
         Range: "bytes=0-65535"
       };
@@ -5607,6 +5998,8 @@ var StreamResolverServiceImpl = class {
       if (withReferer && params.referer) {
         headers.Referer = params.referer;
         if (params.origin) headers.Origin = params.origin;
+      } else if (sendProbeOrigin) {
+        headers.Origin = PROBE_CLIENT_ORIGIN;
       }
       return fetch(params.url, {
         redirect: "follow",
@@ -5615,21 +6008,29 @@ var StreamResolverServiceImpl = class {
       });
     };
     try {
-      let sendReferer = Boolean(params.referer);
-      let res = await runAttempt(sendReferer);
-      if ((res.status === 401 || res.status === 403) && sendReferer) {
+      let sendReferer = false;
+      let usedProbeOrigin = true;
+      let sawCloudflare = false;
+      let res = await runAttempt(false, true);
+      if (!res.ok && res.status !== 206) {
         const errBytes = await this.readHeadBytes(res, 16384);
         const errSample = new TextDecoder("utf-8", { fatal: false }).decode(errBytes);
         if (isCloudflareChallengeHtml(errSample, res.status)) {
-          return {
-            ok: false,
-            kind: params.expectedKind,
-            sendReferer,
-            cloudflareBlocked: true
-          };
+          sawCloudflare = true;
+        } else if (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 405) {
+          usedProbeOrigin = false;
+          res = await runAttempt(false, false);
+          if (!res.ok && res.status !== 206) {
+            const errBytes2 = await this.readHeadBytes(res, 16384);
+            const errSample2 = new TextDecoder("utf-8", { fatal: false }).decode(errBytes2);
+            if (isCloudflareChallengeHtml(errSample2, res.status)) {
+              sawCloudflare = true;
+            } else if (params.referer && (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 405)) {
+              sendReferer = true;
+              res = await runAttempt(true, false);
+            }
+          }
         }
-        sendReferer = false;
-        res = await runAttempt(false);
       }
       if (!res.ok && res.status !== 206) {
         const errBytes = await this.readHeadBytes(res, 16384);
@@ -5638,10 +6039,14 @@ var StreamResolverServiceImpl = class {
           ok: false,
           kind: params.expectedKind,
           sendReferer,
-          cloudflareBlocked: isCloudflareChallengeHtml(errSample, res.status)
+          corsAllowed: false,
+          directClientOk: false,
+          cloudflareBlocked: sawCloudflare || isCloudflareChallengeHtml(errSample, res.status)
         };
       }
       const finalUrl = res.url || params.url;
+      const acao = res.headers.get("access-control-allow-origin");
+      const baseCorsAllowed = !sendReferer && usedProbeOrigin && parseCorsAllowsArbitraryOrigin(acao, PROBE_CLIENT_ORIGIN);
       const ct = (res.headers.get("content-type") || "").toLowerCase();
       const disp = res.headers.get("content-disposition");
       const headBytes = await this.readHeadBytes(res, 65536);
@@ -5653,13 +6058,34 @@ var StreamResolverServiceImpl = class {
             kind: params.expectedKind,
             finalUrl,
             sendReferer,
+            corsAllowed: false,
+            directClientOk: false,
             cloudflareBlocked: true
           };
         }
         if (/^\s*#EXTM3U/i.test(htmlSample)) {
-          return { ok: true, kind: "hls", finalUrl, sendReferer };
+          return {
+            ok: true,
+            kind: "hls",
+            finalUrl,
+            sendReferer,
+            corsAllowed: baseCorsAllowed,
+            directClientOk: evaluateDirectClientEligibility({
+              url: finalUrl,
+              streamKind: "hls",
+              sendReferer,
+              corsAllowed: baseCorsAllowed
+            })
+          };
         }
-        return { ok: false, kind: params.expectedKind, finalUrl, sendReferer };
+        return {
+          ok: false,
+          kind: params.expectedKind,
+          finalUrl,
+          sendReferer,
+          corsAllowed: false,
+          directClientOk: false
+        };
       }
       const detected = detectMediaKindFromBytesOrHeaders({
         url: finalUrl,
@@ -5676,6 +6102,8 @@ var StreamResolverServiceImpl = class {
           origin: params.origin,
           userAgent: uaValue,
           sendReferer,
+          sendProbeOrigin: usedProbeOrigin && !sendReferer,
+          parentCorsAllowed: baseCorsAllowed,
           useUa,
           signal: controller.signal
         });
@@ -5684,20 +6112,71 @@ var StreamResolverServiceImpl = class {
             ok: false,
             kind: "hls",
             finalUrl,
-            sendReferer: healthy.sendReferer
+            sendReferer: healthy.sendReferer,
+            corsAllowed: false,
+            directClientOk: false
           };
         }
-        return { ok: true, kind: "hls", finalUrl, sendReferer: healthy.sendReferer };
+        return {
+          ok: true,
+          kind: "hls",
+          finalUrl,
+          sendReferer: healthy.sendReferer,
+          corsAllowed: healthy.corsAllowed,
+          directClientOk: evaluateDirectClientEligibility({
+            url: finalUrl,
+            streamKind: "hls",
+            sendReferer: healthy.sendReferer,
+            corsAllowed: healthy.corsAllowed
+          })
+        };
       }
       if (detected) {
-        return { ok: true, kind: detected, finalUrl, sendReferer };
+        return {
+          ok: true,
+          kind: detected,
+          finalUrl,
+          sendReferer,
+          corsAllowed: baseCorsAllowed,
+          directClientOk: evaluateDirectClientEligibility({
+            url: finalUrl,
+            streamKind: detected,
+            sendReferer,
+            corsAllowed: baseCorsAllowed
+          })
+        };
       }
       if (params.expectedKind === "video" && (!ct || ct.includes("octet-stream")) && headBytes.length > 0) {
-        return { ok: true, kind: "video", finalUrl, sendReferer };
+        return {
+          ok: true,
+          kind: "video",
+          finalUrl,
+          sendReferer,
+          corsAllowed: baseCorsAllowed,
+          directClientOk: evaluateDirectClientEligibility({
+            url: finalUrl,
+            streamKind: "video",
+            sendReferer,
+            corsAllowed: baseCorsAllowed
+          })
+        };
       }
-      return { ok: false, kind: params.expectedKind, finalUrl, sendReferer };
+      return {
+        ok: false,
+        kind: params.expectedKind,
+        finalUrl,
+        sendReferer,
+        corsAllowed: false,
+        directClientOk: false
+      };
     } catch {
-      return { ok: false, kind: params.expectedKind, sendReferer: false };
+      return {
+        ok: false,
+        kind: params.expectedKind,
+        sendReferer: false,
+        corsAllowed: false,
+        directClientOk: false
+      };
     } finally {
       clearTimeout(timer);
       params.signal?.removeEventListener("abort", onParentAbort);
@@ -5723,19 +6202,22 @@ var StreamResolverServiceImpl = class {
     let currentManifest = params.manifestText;
     let currentBase = params.baseUrl;
     let sendReferer = params.sendReferer;
+    let corsAllowed = params.parentCorsAllowed && !sendReferer;
     for (let hop = 0; hop < 2; hop++) {
       const nextUrl = this.extractFirstPlaylistUri(currentManifest, currentBase);
       if (!nextUrl) {
-        return { ok: true, sendReferer };
+        return { ok: true, sendReferer, corsAllowed };
       }
-      const fetchChild = async (withRef) => {
+      const fetchChild = async (withRef, withProbeOrigin) => {
         const headers = {
           Range: "bytes=0-65535"
         };
-        if (params.useUa) headers["User-Agent"] = params.userAgent || DESKTOP_CHROME_UA;
+        if (params.useUa) headers["User-Agent"] = params.userAgent || DESKTOP_CHROME_UA2;
         if (withRef && params.referer) {
           headers.Referer = params.referer;
           if (params.origin) headers.Origin = params.origin;
+        } else if (withProbeOrigin) {
+          headers.Origin = PROBE_CLIENT_ORIGIN;
         }
         return fetch(nextUrl, {
           redirect: "follow",
@@ -5744,41 +6226,58 @@ var StreamResolverServiceImpl = class {
         });
       };
       try {
-        let childRes = await fetchChild(sendReferer);
-        if ((childRes.status === 401 || childRes.status === 403) && sendReferer) {
+        let usedProbeOrigin = !sendReferer && params.sendProbeOrigin;
+        let childRes = await fetchChild(sendReferer, usedProbeOrigin);
+        if (!childRes.ok && childRes.status !== 206 && !sendReferer && usedProbeOrigin) {
           await childRes.body?.cancel().catch(() => {
           });
-          const retryRes = await fetchChild(false);
+          usedProbeOrigin = false;
+          corsAllowed = false;
+          childRes = await fetchChild(false, false);
+        }
+        if ((childRes.status === 401 || childRes.status === 403 || childRes.status === 404) && !sendReferer && params.referer) {
+          await childRes.body?.cancel().catch(() => {
+          });
+          const retryRes = await fetchChild(true, false);
           if (retryRes.ok || retryRes.status === 206) {
-            sendReferer = false;
+            sendReferer = true;
+            corsAllowed = false;
             childRes = retryRes;
           } else {
             await retryRes.body?.cancel().catch(() => {
             });
-            return { ok: false, sendReferer };
+            return { ok: false, sendReferer, corsAllowed: false };
           }
         }
         if (!childRes.ok && childRes.status !== 206) {
           await childRes.body?.cancel().catch(() => {
           });
-          return { ok: false, sendReferer };
+          return { ok: false, sendReferer, corsAllowed: false };
+        }
+        if (!sendReferer && usedProbeOrigin && corsAllowed) {
+          const childAcao = childRes.headers.get("access-control-allow-origin");
+          if (!parseCorsAllowsArbitraryOrigin(childAcao, PROBE_CLIENT_ORIGIN)) {
+            corsAllowed = false;
+          }
+        } else if (!usedProbeOrigin || sendReferer) {
+          corsAllowed = false;
         }
         const childBytes = await this.readHeadBytes(childRes, 65536);
         const childSample = new TextDecoder("utf-8", { fatal: false }).decode(childBytes);
         if (isCloudflareChallengeHtml(childSample, childRes.status)) {
-          return { ok: false, sendReferer };
+          return { ok: false, sendReferer, corsAllowed: false };
         }
         if (/^\s*\uFEFF?#EXTM3U/i.test(childSample)) {
           currentManifest = childSample;
           currentBase = childRes.url || nextUrl;
           continue;
         }
-        return { ok: childBytes.length > 0, sendReferer };
+        return { ok: childBytes.length > 0, sendReferer, corsAllowed };
       } catch {
-        return { ok: false, sendReferer };
+        return { ok: false, sendReferer, corsAllowed: false };
       }
     }
-    return { ok: true, sendReferer };
+    return { ok: true, sendReferer, corsAllowed };
   }
   async extractWatchPlayStream(embedUrl, signal) {
     const controller = new AbortController();
@@ -5790,7 +6289,7 @@ var StreamResolverServiceImpl = class {
         redirect: "follow",
         signal: controller.signal,
         headers: {
-          "User-Agent": DESKTOP_CHROME_UA,
+          "User-Agent": DESKTOP_CHROME_UA2,
           Referer: "https://playerflix.ink/"
         }
       });
@@ -5831,6 +6330,7 @@ var StreamResolverServiceImpl = class {
         referer: probe.sendReferer ? finalUrl : "",
         origin: probe.sendReferer ? finalOrigin : "",
         sendReferer: probe.sendReferer,
+        useDirectClientUrl: probe.directClientOk,
         sourceKind: "watchplay"
       };
     } catch {
@@ -5854,7 +6354,7 @@ var StreamResolverServiceImpl = class {
         method: "POST",
         signal: controller.signal,
         headers: {
-          "User-Agent": DESKTOP_CHROME_UA,
+          "User-Agent": DESKTOP_CHROME_UA2,
           Origin: parsed.origin,
           Referer: embedUrl,
           "X-Requested-With": "XMLHttpRequest",
@@ -5886,6 +6386,7 @@ var StreamResolverServiceImpl = class {
         referer: probe.sendReferer ? `${parsed.origin}/` : "",
         origin: probe.sendReferer ? parsed.origin : "",
         sendReferer: probe.sendReferer,
+        useDirectClientUrl: probe.directClientOk,
         sourceKind: "embedplayer"
       };
     } catch {
@@ -5927,7 +6428,7 @@ var StreamResolverServiceImpl = class {
             const apiRes = await fetch(apiUrl, {
               signal: params.signal,
               headers: {
-                "User-Agent": DESKTOP_CHROME_UA,
+                "User-Agent": DESKTOP_CHROME_UA2,
                 Referer: params.finalPageUrl,
                 "X-Requested-With": "XMLHttpRequest",
                 Accept: "application/json, text/javascript, */*; q=0.01"
@@ -5989,6 +6490,7 @@ var StreamResolverServiceImpl = class {
             referer: probe.sendReferer ? `${pageOrigin}/` : "",
             origin: probe.sendReferer ? pageOrigin : "",
             sendReferer: probe.sendReferer,
+            useDirectClientUrl: probe.directClientOk,
             sourceKind: "vidsrcbuzz"
           };
         } catch {
@@ -6008,7 +6510,7 @@ var StreamResolverServiceImpl = class {
         redirect: "follow",
         signal: controller.signal,
         headers: {
-          "User-Agent": DESKTOP_CHROME_UA,
+          "User-Agent": DESKTOP_CHROME_UA2,
           Referer: "https://www.2embed.cc/"
         }
       });
@@ -6198,7 +6700,7 @@ var StreamResolverServiceImpl = class {
         `https://enc-dec.app/api/enc-vidlink?text=${encodeURIComponent(String(params.tmdbId))}`,
         {
           signal: controller.signal,
-          headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "application/json" }
+          headers: { "User-Agent": DESKTOP_CHROME_UA2, Accept: "application/json" }
         }
       );
       if (!encRes.ok) return { candidates: [], captions: [] };
@@ -6210,7 +6712,7 @@ var StreamResolverServiceImpl = class {
         fetch(`${baseApi}?multiLang=0`, {
           signal: controller.signal,
           headers: {
-            "User-Agent": DESKTOP_CHROME_UA,
+            "User-Agent": DESKTOP_CHROME_UA2,
             Referer: "https://vidlink.pro/",
             Origin: "https://vidlink.pro",
             Accept: "application/json"
@@ -6219,7 +6721,7 @@ var StreamResolverServiceImpl = class {
         fetch(`${baseApi}?multiLang=1`, {
           signal: controller.signal,
           headers: {
-            "User-Agent": DESKTOP_CHROME_UA,
+            "User-Agent": DESKTOP_CHROME_UA2,
             Referer: "https://vidlink.pro/",
             Origin: "https://vidlink.pro",
             Accept: "application/json"
@@ -6277,6 +6779,7 @@ var StreamResolverServiceImpl = class {
             origin: probe.sendReferer && picked.sendUserAgent ? "https://vidlink.pro" : "",
             sendReferer: probe.sendReferer && picked.sendUserAgent,
             sendUserAgent: picked.sendUserAgent,
+            useDirectClientUrl: probe.directClientOk && (!probe.sendReferer || !picked.sendUserAgent),
             sourceKind: "vidlink"
           };
         })
@@ -6318,7 +6821,7 @@ var StreamResolverServiceImpl = class {
         `https://enc-dec.app/api/enc-cinejoy?url=${encodeURIComponent(targetUrl)}`,
         {
           signal: controller.signal,
-          headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "application/json" }
+          headers: { "User-Agent": DESKTOP_CHROME_UA2, Accept: "application/json" }
         }
       );
       if (!encRes.ok) return { candidate: null, captions: [] };
@@ -6334,7 +6837,7 @@ var StreamResolverServiceImpl = class {
           "Content-Type": "application/octet-stream",
           Origin: "https://cinejoy.pk",
           Referer: "https://cinejoy.pk/",
-          "User-Agent": DESKTOP_CHROME_UA
+          "User-Agent": DESKTOP_CHROME_UA2
         },
         body: Buffer.from(encData, "base64url")
       });
@@ -6345,7 +6848,7 @@ var StreamResolverServiceImpl = class {
         signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
-          "User-Agent": DESKTOP_CHROME_UA
+          "User-Agent": DESKTOP_CHROME_UA2
         },
         body: JSON.stringify({
           text: wingBuf.toString("base64url"),
@@ -6390,6 +6893,7 @@ var StreamResolverServiceImpl = class {
           origin: probe.sendReferer ? "https://cinejoy.pk" : "",
           sendReferer: probe.sendReferer,
           sendUserAgent: true,
+          useDirectClientUrl: probe.directClientOk,
           sourceKind: "cinejoy"
         }
       };
@@ -6421,7 +6925,7 @@ var StreamResolverServiceImpl = class {
         redirect: "follow",
         signal,
         headers: {
-          "User-Agent": DESKTOP_CHROME_UA,
+          "User-Agent": DESKTOP_CHROME_UA2,
           Referer: hostReferer,
           Accept: "text/html,application/xhtml+xml,*/*"
         }
@@ -6436,7 +6940,7 @@ var StreamResolverServiceImpl = class {
         method: "POST",
         signal,
         headers: {
-          "User-Agent": DESKTOP_CHROME_UA,
+          "User-Agent": DESKTOP_CHROME_UA2,
           "Content-Type": "application/json",
           Accept: "application/json"
         },
@@ -6481,6 +6985,7 @@ var StreamResolverServiceImpl = class {
             origin: "",
             sendReferer: probe.sendReferer,
             sendUserAgent: true,
+            useDirectClientUrl: probe.directClientOk,
             sourceKind: "abyss"
           };
         })
@@ -6509,7 +7014,7 @@ var StreamResolverServiceImpl = class {
         redirect: "follow",
         signal: controller.signal,
         headers: {
-          "User-Agent": DESKTOP_CHROME_UA,
+          "User-Agent": DESKTOP_CHROME_UA2,
           Accept: "text/html,application/xhtml+xml,*/*",
           Referer: `${host}/`
         }
@@ -6525,7 +7030,7 @@ var StreamResolverServiceImpl = class {
           method: "POST",
           signal: controller.signal,
           headers: {
-            "User-Agent": DESKTOP_CHROME_UA,
+            "User-Agent": DESKTOP_CHROME_UA2,
             "Content-Type": "application/json",
             Accept: "application/json",
             Origin: host,
@@ -6572,7 +7077,7 @@ var StreamResolverServiceImpl = class {
               method: "POST",
               signal: controller.signal,
               headers: {
-                "User-Agent": DESKTOP_CHROME_UA,
+                "User-Agent": DESKTOP_CHROME_UA2,
                 "Content-Type": "application/json",
                 Accept: "application/json",
                 Origin: host,
@@ -6592,7 +7097,7 @@ var StreamResolverServiceImpl = class {
               redirect: "follow",
               signal: controller.signal,
               headers: {
-                "User-Agent": DESKTOP_CHROME_UA,
+                "User-Agent": DESKTOP_CHROME_UA2,
                 Referer: `${host}/`
               }
             });
@@ -6622,7 +7127,7 @@ var StreamResolverServiceImpl = class {
               redirect: "follow",
               signal: controller.signal,
               headers: {
-                "User-Agent": DESKTOP_CHROME_UA,
+                "User-Agent": DESKTOP_CHROME_UA2,
                 Referer: `${host}/`
               }
             });
@@ -6657,6 +7162,7 @@ var StreamResolverServiceImpl = class {
                 origin: probe.sendReferer ? playerOrigin : "",
                 sendReferer: probe.sendReferer,
                 sendUserAgent: true,
+                useDirectClientUrl: probe.directClientOk,
                 sourceKind: "novelascdn"
               }
             ];
@@ -6704,7 +7210,7 @@ var StreamResolverServiceImpl = class {
       "Accept-Language": "en-US,en;q=0.9",
       Origin: "https://hexa.su",
       Referer: "https://hexa.su/",
-      "User-Agent": DESKTOP_CHROME_UA
+      "User-Agent": DESKTOP_CHROME_UA2
     };
     try {
       const chRes = await fetch("https://cap.hexa.su/15d2cf0395/challenge", {
@@ -6718,7 +7224,7 @@ var StreamResolverServiceImpl = class {
       const encRes = await fetch("https://enc-dec.app/api/enc-hexa", {
         method: "POST",
         signal,
-        headers: { "Content-Type": "application/json", "User-Agent": DESKTOP_CHROME_UA },
+        headers: { "Content-Type": "application/json", "User-Agent": DESKTOP_CHROME_UA2 },
         body: JSON.stringify({ challenge_data: challengeData })
       });
       if (!encRes.ok) return null;
@@ -6753,12 +7259,12 @@ var StreamResolverServiceImpl = class {
     try {
       const capToken = await this.getHexaCapToken(controller.signal);
       if (!capToken) return [];
-      const key = crypto.randomBytes(32).toString("hex");
+      const key = crypto2.randomBytes(32).toString("hex");
       const apiPath = params.mediaType === "tv" ? `https://theemoviedb.hexa.su/api/tmdb/tv/${params.tmdbId}/season/${params.season ?? 1}/episode/${params.episode ?? 1}/images` : `https://theemoviedb.hexa.su/api/tmdb/movie/${params.tmdbId}/images`;
       const apiRes = await fetch(apiPath, {
         signal: controller.signal,
         headers: {
-          "User-Agent": DESKTOP_CHROME_UA,
+          "User-Agent": DESKTOP_CHROME_UA2,
           Referer: "https://hexa.su/",
           Accept: "text/plain",
           "X-Fingerprint-Lite": "e9136c41504646444",
@@ -6777,7 +7283,7 @@ var StreamResolverServiceImpl = class {
       const decRes = await fetch("https://enc-dec.app/api/dec-hexa", {
         method: "POST",
         signal: controller.signal,
-        headers: { "Content-Type": "application/json", "User-Agent": DESKTOP_CHROME_UA },
+        headers: { "Content-Type": "application/json", "User-Agent": DESKTOP_CHROME_UA2 },
         body: JSON.stringify({ text: cipherText, key })
       });
       if (!decRes.ok) return [];
@@ -6806,6 +7312,7 @@ var StreamResolverServiceImpl = class {
             origin: probe.sendReferer ? "https://hexa.su" : "",
             sendReferer: probe.sendReferer,
             sendUserAgent: true,
+            useDirectClientUrl: probe.directClientOk,
             sourceKind: "hexa"
           };
         })
@@ -6829,7 +7336,7 @@ var StreamResolverServiceImpl = class {
       const pageRes = await fetch(pageUrl, {
         signal: controller.signal,
         headers: {
-          "User-Agent": DESKTOP_CHROME_UA,
+          "User-Agent": DESKTOP_CHROME_UA2,
           Accept: "text/html,application/xhtml+xml,*/*"
         }
       });
@@ -6842,7 +7349,7 @@ var StreamResolverServiceImpl = class {
         `https://enc-dec.app/api/enc-vidup?text=${encodeURIComponent(rawEn)}&stage=1`,
         {
           signal: controller.signal,
-          headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "application/json" }
+          headers: { "User-Agent": DESKTOP_CHROME_UA2, Accept: "application/json" }
         }
       );
       if (!s1Res.ok) return [];
@@ -6858,7 +7365,7 @@ var StreamResolverServiceImpl = class {
           Origin: "https://vidup.to",
           "X-Requested-With": "XMLHttpRequest",
           "X-CSRF-Token": csrf1,
-          "User-Agent": DESKTOP_CHROME_UA
+          "User-Agent": DESKTOP_CHROME_UA2
         }
       });
       if (!t1Res.ok) return [];
@@ -6868,7 +7375,7 @@ var StreamResolverServiceImpl = class {
         `https://enc-dec.app/api/enc-vidup?text=${encodeURIComponent(t1Text)}&stage=2`,
         {
           signal: controller.signal,
-          headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "application/json" }
+          headers: { "User-Agent": DESKTOP_CHROME_UA2, Accept: "application/json" }
         }
       );
       if (!s2Res.ok) return [];
@@ -6887,7 +7394,7 @@ var StreamResolverServiceImpl = class {
           Origin: "https://vidup.to",
           "X-Requested-With": "XMLHttpRequest",
           "X-CSRF-Token": csrf2,
-          "User-Agent": DESKTOP_CHROME_UA
+          "User-Agent": DESKTOP_CHROME_UA2
         }
       });
       if (!srvRes.ok) return [];
@@ -6896,7 +7403,7 @@ var StreamResolverServiceImpl = class {
       const srvDecRes = await fetch("https://enc-dec.app/api/dec-vidup", {
         method: "POST",
         signal: controller.signal,
-        headers: { "Content-Type": "application/json", "User-Agent": DESKTOP_CHROME_UA },
+        headers: { "Content-Type": "application/json", "User-Agent": DESKTOP_CHROME_UA2 },
         body: JSON.stringify({ text: srvCipher })
       });
       if (!srvDecRes.ok) return [];
@@ -6914,7 +7421,7 @@ var StreamResolverServiceImpl = class {
                 Origin: "https://vidup.to",
                 "X-Requested-With": "XMLHttpRequest",
                 "X-CSRF-Token": csrf2,
-                "User-Agent": DESKTOP_CHROME_UA
+                "User-Agent": DESKTOP_CHROME_UA2
               }
             });
             if (!stRes.ok) return null;
@@ -6923,7 +7430,7 @@ var StreamResolverServiceImpl = class {
             const stDecRes = await fetch("https://enc-dec.app/api/dec-vidup", {
               method: "POST",
               signal: controller.signal,
-              headers: { "Content-Type": "application/json", "User-Agent": DESKTOP_CHROME_UA },
+              headers: { "Content-Type": "application/json", "User-Agent": DESKTOP_CHROME_UA2 },
               body: JSON.stringify({ text: stCipher })
             });
             if (!stDecRes.ok) return null;
@@ -6950,6 +7457,7 @@ var StreamResolverServiceImpl = class {
               origin: probe.sendReferer ? "https://vidup.to" : "",
               sendReferer: probe.sendReferer,
               sendUserAgent: true,
+              useDirectClientUrl: probe.directClientOk,
               sourceKind: "vidup"
             };
           } catch {
@@ -6979,7 +7487,7 @@ var StreamResolverServiceImpl = class {
       const subsPromise = fetch(`https://api.meowtv.ru/subs/${mediaPath}`, {
         signal: controller.signal,
         headers: {
-          "User-Agent": DESKTOP_CHROME_UA,
+          "User-Agent": DESKTOP_CHROME_UA2,
           Origin: "https://meowtv.ru",
           Referer: "https://meowtv.ru/",
           Accept: "application/json"
@@ -6996,7 +7504,7 @@ var StreamResolverServiceImpl = class {
             method: "POST",
             signal: controller.signal,
             headers: {
-              "User-Agent": DESKTOP_CHROME_UA,
+              "User-Agent": DESKTOP_CHROME_UA2,
               Origin: "https://meowtv.ru",
               Referer: "https://meowtv.ru/",
               Accept: "application/json"
@@ -7011,7 +7519,7 @@ var StreamResolverServiceImpl = class {
             {
               signal: controller.signal,
               headers: {
-                "User-Agent": DESKTOP_CHROME_UA,
+                "User-Agent": DESKTOP_CHROME_UA2,
                 Origin: "https://meowtv.ru",
                 Referer: "https://meowtv.ru/",
                 "X-Stream-Ticket": ticket,
@@ -7027,7 +7535,7 @@ var StreamResolverServiceImpl = class {
             signal: controller.signal,
             headers: {
               "Content-Type": "application/json",
-              "User-Agent": DESKTOP_CHROME_UA
+              "User-Agent": DESKTOP_CHROME_UA2
             },
             body: JSON.stringify({ data: encryptedJson })
           });
@@ -7062,6 +7570,7 @@ var StreamResolverServiceImpl = class {
             origin: probe.sendReferer ? customOrigin : "",
             sendReferer: probe.sendReferer && Boolean(customReferer),
             sendUserAgent: true,
+            useDirectClientUrl: probe.directClientOk,
             sourceKind: "meowtv"
           };
         } catch {
@@ -7112,7 +7621,7 @@ var StreamResolverServiceImpl = class {
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
-          "User-Agent": DESKTOP_CHROME_UA
+          "User-Agent": DESKTOP_CHROME_UA2
         },
         body: JSON.stringify({
           query: gqlQuery,
@@ -7148,7 +7657,7 @@ var StreamResolverServiceImpl = class {
             {
               signal: controller.signal,
               headers: {
-                "User-Agent": DESKTOP_CHROME_UA,
+                "User-Agent": DESKTOP_CHROME_UA2,
                 Referer: "https://megaplay.buzz/"
               }
             }
@@ -7163,7 +7672,7 @@ var StreamResolverServiceImpl = class {
             {
               signal: controller.signal,
               headers: {
-                "User-Agent": DESKTOP_CHROME_UA,
+                "User-Agent": DESKTOP_CHROME_UA2,
                 Referer: "https://megaplay.buzz/",
                 "X-Requested-With": "XMLHttpRequest",
                 Accept: "application/json"
@@ -7185,7 +7694,7 @@ var StreamResolverServiceImpl = class {
             signal: controller.signal,
             headers: {
               "Content-Type": "application/json",
-              "User-Agent": DESKTOP_CHROME_UA
+              "User-Agent": DESKTOP_CHROME_UA2
             },
             body: JSON.stringify({ text: srcJson.enc })
           });
@@ -7214,6 +7723,7 @@ var StreamResolverServiceImpl = class {
             origin: probe.sendReferer ? "https://megaplay.buzz" : "",
             sendReferer: probe.sendReferer,
             sendUserAgent: true,
+            useDirectClientUrl: probe.directClientOk,
             sourceKind: "megaplay"
           };
         } catch {
@@ -7292,6 +7802,7 @@ var StreamResolverServiceImpl = class {
             origin: probe.sendReferer ? "https://freeapi.pro" : "",
             sendReferer: probe.sendReferer,
             sendUserAgent: true,
+            useDirectClientUrl: probe.directClientOk,
             sourceKind: "freeapi"
           };
         }
@@ -7356,15 +7867,15 @@ var StreamResolverServiceImpl = class {
       const [searchRes, tvTargetedRes, paixaoMovieFilesRes] = await Promise.all([
         fetch(searchUrl, {
           signal: controller.signal,
-          headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "application/json" }
+          headers: { "User-Agent": DESKTOP_CHROME_UA2, Accept: "application/json" }
         }).catch(() => null),
         tvTargetedUrl ? fetch(tvTargetedUrl, {
           signal: controller.signal,
-          headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "application/json" }
+          headers: { "User-Agent": DESKTOP_CHROME_UA2, Accept: "application/json" }
         }).catch(() => null) : Promise.resolve(null),
         params.mediaType === "movie" && params.tmdbId > 0 ? fetch(`https://archive.org/metadata/paixaoflix-cinema-${params.tmdbId}/files`, {
           signal: controller.signal,
-          headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "application/json" }
+          headers: { "User-Agent": DESKTOP_CHROME_UA2, Accept: "application/json" }
         }).catch(() => null) : Promise.resolve(null)
       ]);
       const out = [];
@@ -7394,8 +7905,9 @@ var StreamResolverServiceImpl = class {
               posterUrl: null,
               referer: "",
               origin: "",
-              sendReferer: false,
+              sendReferer: probe.sendReferer,
               sendUserAgent: true,
+              useDirectClientUrl: probe.directClientOk,
               sourceKind: "archive"
             });
           }
@@ -7448,7 +7960,7 @@ var StreamResolverServiceImpl = class {
                 `https://archive.org/metadata/${encodeURIComponent(identifier)}/files`,
                 {
                   signal: controller.signal,
-                  headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "application/json" }
+                  headers: { "User-Agent": DESKTOP_CHROME_UA2, Accept: "application/json" }
                 }
               );
               if (!fRes.ok) return null;
@@ -7483,8 +7995,9 @@ var StreamResolverServiceImpl = class {
                 posterUrl: null,
                 referer: "",
                 origin: "",
-                sendReferer: false,
+                sendReferer: probe.sendReferer,
                 sendUserAgent: true,
+                useDirectClientUrl: probe.directClientOk,
                 sourceKind: "archive"
               };
             } catch {
@@ -7540,7 +8053,7 @@ var StreamResolverServiceImpl = class {
           const u = `https://api.dailymotion.com/videos?search=${encodeURIComponent(q)}&fields=id,title,duration,language,owner.screenname${langQs}&limit=15&sort=relevance`;
           const r = await fetch(u, {
             signal: controller.signal,
-            headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "application/json" }
+            headers: { "User-Agent": DESKTOP_CHROME_UA2, Accept: "application/json" }
           }).catch(() => null);
           if (!r?.ok) return [];
           const j = await r.json().catch(() => null);
@@ -7578,7 +8091,7 @@ var StreamResolverServiceImpl = class {
               {
                 signal: controller.signal,
                 headers: {
-                  "User-Agent": DESKTOP_CHROME_UA,
+                  "User-Agent": DESKTOP_CHROME_UA2,
                   Referer: "https://www.dailymotion.com/",
                   Accept: "application/json"
                 }
@@ -7609,6 +8122,7 @@ var StreamResolverServiceImpl = class {
               origin: probe.sendReferer ? "https://www.dailymotion.com" : "",
               sendReferer: probe.sendReferer,
               sendUserAgent: true,
+              useDirectClientUrl: probe.directClientOk,
               sourceKind: "dailymotion"
             };
           } catch {
@@ -7629,7 +8143,7 @@ var StreamResolverServiceImpl = class {
     const difficulty = typeof captcha.difficulty === "number" && captcha.difficulty > 0 ? captcha.difficulty : 4;
     const targetPrefix = captcha.target || "0".repeat(Math.min(6, difficulty));
     for (let nonce = 0; nonce < 4e5; nonce++) {
-      const digest = crypto.createHash("sha256").update(`${prefix}${nonce}`).digest("hex");
+      const digest = crypto2.createHash("sha256").update(`${prefix}${nonce}`).digest("hex");
       if (digest.startsWith(targetPrefix)) {
         return nonce;
       }
@@ -7653,7 +8167,7 @@ var StreamResolverServiceImpl = class {
         redirect: "manual",
         signal: controller.signal,
         headers: {
-          "User-Agent": DESKTOP_CHROME_UA,
+          "User-Agent": DESKTOP_CHROME_UA2,
           Referer: "https://1hd.one/"
         }
       });
@@ -7672,7 +8186,7 @@ var StreamResolverServiceImpl = class {
         try {
           const subRes = await fetch(subInfoUrl, {
             signal: controller.signal,
-            headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "application/json" }
+            headers: { "User-Agent": DESKTOP_CHROME_UA2, Accept: "application/json" }
           });
           if (subRes.ok) {
             const subJson = await subRes.json().catch(() => null);
@@ -7696,7 +8210,7 @@ var StreamResolverServiceImpl = class {
       const embedOrigin = byseMatch[1];
       const code = byseMatch[2];
       const byseHeaders = {
-        "User-Agent": DESKTOP_CHROME_UA,
+        "User-Agent": DESKTOP_CHROME_UA2,
         Referer: location,
         Origin: embedOrigin,
         Accept: "application/json"
@@ -7715,7 +8229,7 @@ var StreamResolverServiceImpl = class {
       }
       const frameOrigin = new URL(frameUrl).origin;
       const frameHeaders = {
-        "User-Agent": DESKTOP_CHROME_UA,
+        "User-Agent": DESKTOP_CHROME_UA2,
         Referer: frameUrl,
         Origin: frameOrigin,
         Accept: "application/json",
@@ -7732,7 +8246,7 @@ var StreamResolverServiceImpl = class {
       const encChalRes = await fetch("https://enc-dec.app/api/enc-byse", {
         method: "POST",
         signal: controller.signal,
-        headers: { "User-Agent": DESKTOP_CHROME_UA, "Content-Type": "application/json" },
+        headers: { "User-Agent": DESKTOP_CHROME_UA2, "Content-Type": "application/json" },
         body: JSON.stringify({ data: chalJson })
       });
       if (!encChalRes.ok) return { candidates, captions };
@@ -7797,7 +8311,7 @@ var StreamResolverServiceImpl = class {
       const decRes = await fetch("https://enc-dec.app/api/dec-byse", {
         method: "POST",
         signal: controller.signal,
-        headers: { "User-Agent": DESKTOP_CHROME_UA, "Content-Type": "application/json" },
+        headers: { "User-Agent": DESKTOP_CHROME_UA2, "Content-Type": "application/json" },
         body: JSON.stringify({ data: pbJson })
       });
       if (!decRes.ok) return { candidates, captions };
@@ -7827,6 +8341,7 @@ var StreamResolverServiceImpl = class {
             origin: probe.sendReferer ? frameOrigin : "",
             sendReferer: probe.sendReferer,
             sendUserAgent: true,
+            useDirectClientUrl: probe.directClientOk,
             sourceKind: "byse"
           });
         }
@@ -7881,7 +8396,7 @@ var StreamResolverServiceImpl = class {
           userAgent: src.userAgent,
           sendReferer: probe.sendReferer,
           sendUserAgent: true,
-          useDirectClientUrl: !src.requiresProxyHeaders && !probe.sendReferer,
+          useDirectClientUrl: !src.requiresProxyHeaders && probe.directClientOk,
           sourceKind: "streambetter"
         };
       })
@@ -7911,6 +8426,45 @@ var StreamResolverServiceImpl = class {
     }
     return this.convertParsedStreamBetterSources(res.sources, params.signal);
   }
+  async extractPlutoTvVodStreams(params) {
+    const rawItems = await PlutoTvService.resolveVodStreams({
+      ptTitle: params.ptTitle,
+      title: params.title,
+      originalTitle: params.originalTitle,
+      mediaType: params.mediaType,
+      season: params.season,
+      episode: params.episode,
+      signal: params.signal
+    }).catch(() => []);
+    if (rawItems.length === 0) return [];
+    const out = [];
+    for (const item of rawItems.slice(0, 2)) {
+      const probe = await this.probeDirectMediaUrl({
+        url: item.m3u8Url,
+        referer: "https://pluto.tv/",
+        origin: "https://pluto.tv",
+        expectedKind: "hls",
+        sendUserAgent: true,
+        signal: params.signal
+      });
+      if (!probe.ok) continue;
+      out.push({
+        streamUrl: probe.finalUrl || item.m3u8Url,
+        streamKind: "hls",
+        audioLabel: "Dublado (PT-BR)",
+        langCode: "pt-br",
+        languageLabel: "Dublado (PT-BR)",
+        posterUrl: item.posterUrl,
+        referer: probe.sendReferer ? "https://pluto.tv/" : "",
+        origin: probe.sendReferer ? "https://pluto.tv" : "",
+        sendReferer: probe.sendReferer,
+        sendUserAgent: true,
+        useDirectClientUrl: probe.directClientOk,
+        sourceKind: "pluto"
+      });
+    }
+    return out;
+  }
   async resolveLiveStreamBetterPlayback(params) {
     const title = (params.title || "Transmiss\xE3o Ao Vivo").trim() || "Transmiss\xE3o Ao Vivo";
     const rawUrl = (params.rawUrl || "").trim();
@@ -7919,25 +8473,37 @@ var StreamResolverServiceImpl = class {
     const kind = params.kind || extracted?.kind || "channel";
     const slug = (params.slug || extracted?.slug || "").trim();
     if (kind === "channel" || /\.m3u8(?:$|\?)/i.test(rawUrl) || /^https?:\/\/\d+\.\d+\.\d+\.\d+/i.test(rawUrl)) {
-      const directWorking = await DirectChannelsService.resolveWorkingStreams({
+      const directWorking = await DirectChannelsService.resolveWorkingStreamCandidates({
         id,
         slug,
         title,
-        rawUrl
+        rawUrl,
+        bypassCache: params.bypassCache
       }).catch(() => []);
       if (directWorking.length > 0) {
-        const proxiedUrls = directWorking.map((streamUrl) => {
+        const orderedUrls = [];
+        const pushUniqueUrl = (u) => {
+          if (u && !orderedUrls.includes(u)) orderedUrls.push(u);
+        };
+        const proxyUrls = [];
+        for (const cand of directWorking) {
+          if (cand.directClientOk) {
+            pushUniqueUrl(cand.url);
+          }
           const tok = this.registerHlsSession({
-            upstreamUrl: streamUrl,
+            upstreamUrl: cand.url,
             referer: "",
             origin: "",
             sendReferer: false,
             sendUserAgent: true
           });
-          return `/api/player/hls/${tok}/playlist.m3u8`;
-        });
-        const primaryUrl = proxiedUrls[0];
-        const backups = proxiedUrls.slice(1).map((u) => ({
+          proxyUrls.push(`/api/player/hls/${tok}/playlist.m3u8`);
+        }
+        for (const pUrl of proxyUrls) {
+          pushUniqueUrl(pUrl);
+        }
+        const primaryUrl = orderedUrls[0];
+        const backups = orderedUrls.slice(1).map((u) => ({
           streamUrl: u,
           streamKind: "hls"
         }));
@@ -7974,21 +8540,42 @@ var StreamResolverServiceImpl = class {
         const isHlsLike = /\.m3u8(?:$|\?)/i.test(rawUrl) || /^https?:\/\/\d+\.\d+\.\d+\.\d+/i.test(rawUrl);
         const isVideoFile = /\.(?:mp4|m4v|webm|mkv)(?:$|\?)/i.test(rawUrl);
         if (isHlsLike) {
+          const probeRes = await DirectChannelsService.probeDirectHlsWithCors(
+            rawUrl,
+            3e3,
+            Boolean(params.bypassCache)
+          ).catch(() => ({ ok: false, directClientOk: false, finalUrl: rawUrl }));
+          const effectiveRaw = probeRes.finalUrl || rawUrl;
           const tok = this.registerHlsSession({
-            upstreamUrl: rawUrl,
+            upstreamUrl: effectiveRaw,
             referer: "",
             origin: "",
             sendReferer: false,
             sendUserAgent: true
           });
           const proxiedUrl = `/api/player/hls/${tok}/playlist.m3u8`;
+          const primaryUrl = probeRes.directClientOk ? effectiveRaw : proxiedUrl;
+          const backups = probeRes.directClientOk ? [{ streamUrl: proxiedUrl, streamKind: "hls" }] : [];
           return {
             id,
             title,
-            streamUrl: proxiedUrl,
+            streamUrl: primaryUrl,
             streamKind: "hls",
             sandboxPolicy: "none",
             referrerPolicy: "no-referrer",
+            ...backups.length > 0 ? {
+              audioOptions: [
+                {
+                  id: `live_direct_${slug || "hls"}`,
+                  label: "Portugu\xEAs (HD Direto)",
+                  lang: "pt-br",
+                  streamUrl: primaryUrl,
+                  streamKind: "hls",
+                  backupStreams: backups,
+                  languageLabel: "Portugu\xEAs (HD Direto)"
+                }
+              ]
+            } : {},
             resolvedFromApi: true
           };
         }
@@ -8361,6 +8948,7 @@ var StreamResolverServiceImpl = class {
                 referer: probe.sendReferer ? `${new URL(r451.finalUrl).origin}/` : "",
                 origin: probe.sendReferer ? new URL(r451.finalUrl).origin : "",
                 sendReferer: probe.sendReferer,
+                useDirectClientUrl: probe.directClientOk,
                 sourceKind: "streambetter"
               },
               cloudflareBlocked: false
@@ -8658,6 +9246,7 @@ var StreamResolverServiceImpl = class {
           referer: probe.sendReferer ? `${parsed.origin}/` : "",
           origin: probe.sendReferer ? parsed.origin : "",
           sendReferer: probe.sendReferer,
+          useDirectClientUrl: probe.directClientOk,
           sourceKind: "custom"
         }
       };
@@ -8668,7 +9257,7 @@ var StreamResolverServiceImpl = class {
     opts.signal?.addEventListener("abort", onParentAbort, { once: true });
     const fetchPage = async (withReferer) => {
       const headers = {
-        "User-Agent": DESKTOP_CHROME_UA,
+        "User-Agent": DESKTOP_CHROME_UA2,
         Accept: "application/json, text/html, */*",
         Range: "bytes=0-131071"
       };
@@ -8715,6 +9304,7 @@ var StreamResolverServiceImpl = class {
         sniffBytes: headBytes
       });
       if (sniffedKind) {
+        const directCors = sniffedKind === "hls" ? parseCorsAllowsArbitraryOrigin(res.headers.get("access-control-allow-origin"), PROBE_CLIENT_ORIGIN) : false;
         return {
           cloudflareBlocked: false,
           candidate: {
@@ -8729,6 +9319,12 @@ var StreamResolverServiceImpl = class {
             referer: sendReferer ? `${finalOrigin}/` : "",
             origin: sendReferer ? finalOrigin : "",
             sendReferer,
+            useDirectClientUrl: evaluateDirectClientEligibility({
+              url: finalUrl,
+              streamKind: sniffedKind,
+              sendReferer,
+              corsAllowed: directCors
+            }),
             sourceKind: "custom"
           }
         };
@@ -8772,6 +9368,7 @@ var StreamResolverServiceImpl = class {
               referer: probe.sendReferer ? finalUrl : "",
               origin: probe.sendReferer ? finalOrigin : "",
               sendReferer: probe.sendReferer,
+              useDirectClientUrl: probe.directClientOk,
               sourceKind: "custom"
             });
           } else if (probe.cloudflareBlocked) {
@@ -8906,7 +9503,7 @@ var StreamResolverServiceImpl = class {
     const ajaxRes = await fetch(`https://playerflix.ink/inc/Ajax.php?${qs.toString()}`, {
       signal: params.signal,
       headers: {
-        "User-Agent": DESKTOP_CHROME_UA,
+        "User-Agent": DESKTOP_CHROME_UA2,
         Referer: refererPath,
         Origin: "https://playerflix.ink",
         "X-Requested-With": "XMLHttpRequest",
@@ -8957,65 +9554,21 @@ var StreamResolverServiceImpl = class {
   generateUniversalFallbackOptions(params) {
     const options = [];
     const upstreamById = /* @__PURE__ */ new Map();
-    const titleSlug = (params.title || "media").toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    const sampleStreams = [
-      {
-        lang: "pt-br",
-        label: "Portugu\xEAs (Dublado Universal)",
-        url: "https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4",
-        backups: [
-          { streamUrl: "https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4", streamKind: "video" },
-          { streamUrl: "https://archive.org/download/sintel_2010_1080p/sintel_2010_1080p.mp4", streamKind: "video" }
-        ],
-        kind: "video"
-      },
-      {
-        lang: "en",
-        label: "English / Original",
-        url: "https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4",
-        backups: [
-          { streamUrl: "https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4", streamKind: "video" },
-          { streamUrl: "https://archive.org/download/sintel_2010_1080p/sintel_2010_1080p.mp4", streamKind: "video" }
-        ],
-        kind: "video"
-      },
-      {
-        lang: "es",
-        label: "Espa\xF1ol (Latino)",
-        url: "https://archive.org/download/sintel_2010_1080p/sintel_2010_1080p.mp4",
-        backups: [
-          { streamUrl: "https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4", streamKind: "video" }
-        ],
-        kind: "video"
-      }
-    ];
-    for (const s of sampleStreams) {
-      const id = `univ_fb_${s.lang}_${titleSlug}`;
-      options.push({
-        id,
-        label: s.label,
-        lang: s.lang,
-        streamUrl: s.url,
-        streamKind: s.kind,
-        languageLabel: s.label,
-        backupStreams: s.backups,
-        isCustomSource: false
-      });
-      upstreamById.set(id, s.url);
-    }
     if (params.tmdbId && params.tmdbId > 0) {
-      const embedUrl = params.mediaType === "tv" && params.season && params.episode ? `https://vidsrc.xyz/embed/tv?tmdb=${params.tmdbId}&season=${params.season}&episode=${params.episode}` : `https://vidsrc.xyz/embed/movie?tmdb=${params.tmdbId}`;
+      const vidsrcToUrl = params.mediaType === "tv" && params.season && params.episode ? `https://vidsrc.to/embed/tv/${params.tmdbId}/${params.season}/${params.episode}` : `https://vidsrc.to/embed/movie/${params.tmdbId}`;
+      const cinesrcUrl = params.mediaType === "tv" && params.season && params.episode ? `https://cinesrc.st/embed/tv/${params.tmdbId}/${params.season}/${params.episode}` : `https://cinesrc.st/embed/movie/${params.tmdbId}`;
       const embedId = `univ_embed_${params.tmdbId}`;
       options.push({
         id: embedId,
         label: "Servidor Principal (Embed HD)",
         lang: "pt-br",
-        streamUrl: embedUrl,
+        streamUrl: vidsrcToUrl,
         streamKind: "iframe",
         languageLabel: "Servidor Principal (Embed HD)",
+        backupStreams: [{ streamUrl: cinesrcUrl, streamKind: "iframe" }],
         isCustomSource: false
       });
-      upstreamById.set(embedId, embedUrl);
+      upstreamById.set(embedId, vidsrcToUrl);
     }
     return {
       options,
@@ -9111,6 +9664,7 @@ var StreamResolverServiceImpl = class {
     const [
       novelasAndFshdList,
       flixRes,
+      plutoList,
       archiveList,
       dailymotionList,
       cinejoyRes,
@@ -9141,6 +9695,7 @@ var StreamResolverServiceImpl = class {
         candidates: [],
         cloudflareOnly: false
       }),
+      this.resolveWithTimeout(this.extractPlutoTvVodStreams(params), 6500, []),
       this.resolveWithTimeout(this.extractArchiveOrgOpenStreams(params), 7500, []),
       this.resolveWithTimeout(this.extractDailymotionOpenStreams(params), 8500, []),
       this.resolveWithTimeout(this.extractCinejoyStreams(params), 7500, {
@@ -9198,143 +9753,50 @@ var StreamResolverServiceImpl = class {
       byLangGroup.set(langGroup, item);
     }
     let idx = 0;
-    for (const { langCode, extracted } of byLangGroup.values()) {
-      if (seenUrls.has(extracted.streamUrl)) continue;
+    const pushExtractedOption = (optId, extracted, langCode, languageLabel) => {
+      if (seenUrls.has(extracted.streamUrl)) return;
       seenUrls.add(extracted.streamUrl);
       if (!posterUrl && extracted.posterUrl) posterUrl = extracted.posterUrl;
-      const sessionId = this.registerHlsSession({
-        upstreamUrl: extracted.streamUrl,
-        referer: extracted.referer,
-        origin: extracted.origin,
-        sendReferer: extracted.sendReferer,
-        sendUserAgent: extracted.sendUserAgent,
-        streamKind: extracted.streamKind === "video" ? "video" : "hls"
-      });
+      const opt = this.buildCandidateOption(
+        optId,
+        {
+          ...extracted,
+          langCode,
+          languageLabel,
+          isCustomSource: false
+        },
+        params.preferredLang
+      );
+      upstreamById.set(optId, extracted.streamUrl);
+      options.push(opt);
+      idx += 1;
+    };
+    for (const { langCode, extracted } of byLangGroup.values()) {
       const isPt = extracted.audioLabel === "Dublado" || langCode.startsWith("pt");
       const isSub = extracted.audioLabel === "Legendado" || langCode.startsWith("en");
+      const resolvedLang = isPt ? "pt-br" : isSub ? "pt-sub" : langCode;
       const languageLabel = isPt ? "Dublado (PT-BR)" : isSub ? "Legendado (PT-BR)" : extracted.audioLabel;
-      const optId = `audio_native_${idx}_${isPt ? "pt-br" : isSub ? "pt-sub" : langCode}`;
-      const playbackKind = extracted.streamKind === "video" ? "video" : "hls";
-      upstreamById.set(optId, extracted.streamUrl);
-      options.push({
-        id: optId,
-        label: languageLabel,
-        languageLabel,
-        lang: isPt ? "pt-br" : isSub ? "pt-sub" : langCode,
-        streamUrl: this.buildProxyPlaybackUrl(sessionId, playbackKind),
-        streamKind: playbackKind,
-        isCustomSource: false
-      });
-      idx += 1;
+      pushExtractedOption(`audio_native_${idx}_${resolvedLang}`, extracted, resolvedLang, languageLabel);
     }
     for (const extracted of cinejoyRes.candidates) {
-      if (seenUrls.has(extracted.streamUrl)) continue;
-      seenUrls.add(extracted.streamUrl);
-      const sessionId = this.registerHlsSession({
-        upstreamUrl: extracted.streamUrl,
-        referer: extracted.referer,
-        origin: extracted.origin,
-        sendReferer: extracted.sendReferer,
-        sendUserAgent: extracted.sendUserAgent,
-        streamKind: extracted.streamKind === "video" ? "video" : "hls"
-      });
       const langCode = extracted.langCode || "en-us";
       const languageLabel = extracted.languageLabel || "Ingl\xEAs / Original";
-      const optId = `audio_cinejoy_${idx}_${langCode}`;
-      const playbackKind = extracted.streamKind === "video" ? "video" : "hls";
-      upstreamById.set(optId, extracted.streamUrl);
-      options.push({
-        id: optId,
-        label: languageLabel,
-        languageLabel,
-        lang: langCode,
-        streamUrl: this.buildProxyPlaybackUrl(sessionId, playbackKind),
-        streamKind: playbackKind,
-        isCustomSource: false
-      });
-      idx += 1;
+      pushExtractedOption(`audio_cinejoy_${idx}_${langCode}`, extracted, langCode, languageLabel);
     }
     for (const extracted of vidlinkRes.candidates) {
-      if (seenUrls.has(extracted.streamUrl)) continue;
-      seenUrls.add(extracted.streamUrl);
-      const sessionId = this.registerHlsSession({
-        upstreamUrl: extracted.streamUrl,
-        referer: extracted.referer,
-        origin: extracted.origin,
-        sendReferer: extracted.sendReferer,
-        sendUserAgent: extracted.sendUserAgent,
-        streamKind: extracted.streamKind === "video" ? "video" : "hls"
-      });
       const langCode = extracted.langCode || "en-us";
       const languageLabel = extracted.languageLabel || "Ingl\xEAs / Original";
-      const optId = `audio_vidlink_${idx}_${langCode}`;
-      const playbackKind = extracted.streamKind === "video" ? "video" : "hls";
-      upstreamById.set(optId, extracted.streamUrl);
-      options.push({
-        id: optId,
-        label: languageLabel,
-        languageLabel,
-        lang: langCode,
-        streamUrl: this.buildProxyPlaybackUrl(sessionId, playbackKind),
-        streamKind: playbackKind,
-        isCustomSource: false
-      });
-      idx += 1;
+      pushExtractedOption(`audio_vidlink_${idx}_${langCode}`, extracted, langCode, languageLabel);
     }
-    for (const extracted of novelasAndFshdList) {
-      if (seenUrls.has(extracted.streamUrl)) continue;
-      seenUrls.add(extracted.streamUrl);
-      const sessionId = this.registerHlsSession({
-        upstreamUrl: extracted.streamUrl,
-        referer: extracted.referer,
-        origin: extracted.origin,
-        sendReferer: extracted.sendReferer,
-        sendUserAgent: extracted.sendUserAgent,
-        streamKind: extracted.streamKind === "video" ? "video" : "hls"
-      });
+    for (const extracted of [...novelasAndFshdList, ...plutoList]) {
       const langCode = extracted.langCode || "pt-br";
       const languageLabel = extracted.languageLabel || "Dublado (PT-BR)";
-      const optId = `audio_ptcdn_${idx}_${langCode}`;
-      const playbackKind = extracted.streamKind === "video" ? "video" : "hls";
-      upstreamById.set(optId, extracted.streamUrl);
-      options.push({
-        id: optId,
-        label: languageLabel,
-        languageLabel,
-        lang: langCode,
-        streamUrl: this.buildProxyPlaybackUrl(sessionId, playbackKind),
-        streamKind: playbackKind,
-        isCustomSource: false
-      });
-      idx += 1;
+      pushExtractedOption(`audio_ptcdn_${idx}_${langCode}`, extracted, langCode, languageLabel);
     }
     for (const extracted of [...archiveList, ...dailymotionList]) {
-      if (seenUrls.has(extracted.streamUrl)) continue;
-      seenUrls.add(extracted.streamUrl);
-      if (!posterUrl && extracted.posterUrl) posterUrl = extracted.posterUrl;
-      const sessionId = this.registerHlsSession({
-        upstreamUrl: extracted.streamUrl,
-        referer: extracted.referer,
-        origin: extracted.origin,
-        sendReferer: extracted.sendReferer,
-        sendUserAgent: extracted.sendUserAgent,
-        streamKind: extracted.streamKind === "video" ? "video" : "hls"
-      });
       const langCode = extracted.langCode || "pt-br";
       const languageLabel = extracted.languageLabel || "Dublado (PT-BR)";
-      const optId = `audio_${extracted.sourceKind}_${idx}_${langCode}`;
-      const playbackKind = extracted.streamKind === "video" ? "video" : "hls";
-      upstreamById.set(optId, extracted.streamUrl);
-      options.push({
-        id: optId,
-        label: languageLabel,
-        languageLabel,
-        lang: langCode,
-        streamUrl: this.buildProxyPlaybackUrl(sessionId, playbackKind),
-        streamKind: playbackKind,
-        isCustomSource: false
-      });
-      idx += 1;
+      pushExtractedOption(`audio_${extracted.sourceKind}_${idx}_${langCode}`, extracted, langCode, languageLabel);
     }
     for (const extracted of [
       ...streamBetterRes.candidates,
@@ -9346,35 +9808,9 @@ var StreamResolverServiceImpl = class {
       ...byseRes.candidates,
       ...buzzList
     ]) {
-      if (seenUrls.has(extracted.streamUrl)) continue;
-      seenUrls.add(extracted.streamUrl);
-      const playbackKind = extracted.streamKind === "video" ? "video" : "hls";
-      const streamUrl = extracted.useDirectClientUrl ? extracted.streamUrl : this.buildProxyPlaybackUrl(
-        this.registerHlsSession({
-          upstreamUrl: extracted.streamUrl,
-          referer: extracted.referer,
-          origin: extracted.origin,
-          userAgent: extracted.userAgent,
-          sendReferer: extracted.sendReferer,
-          sendUserAgent: extracted.sendUserAgent,
-          streamKind: playbackKind
-        }),
-        playbackKind
-      );
       const langCode = extracted.langCode || "en-us";
       const languageLabel = extracted.languageLabel || getCustomSourceLangMeta(langCode).label || "Ingl\xEAs / Original";
-      const optId = `audio_${extracted.sourceKind}_${idx}_${langCode}`;
-      upstreamById.set(optId, extracted.streamUrl);
-      options.push({
-        id: optId,
-        label: languageLabel,
-        languageLabel,
-        lang: langCode,
-        streamUrl,
-        streamKind: playbackKind,
-        isCustomSource: false
-      });
-      idx += 1;
+      pushExtractedOption(`audio_${extracted.sourceKind}_${idx}_${langCode}`, extracted, langCode, languageLabel);
     }
     const langRank = (code) => {
       if (params.preferredLang === "en") {
@@ -9415,7 +9851,7 @@ var StreamResolverServiceImpl = class {
       streamKind: c.streamKind,
       isCustomSource: c.isCustomSource
     };
-    if (c.useDirectClientUrl || c.streamKind === "iframe") {
+    if (c.streamKind === "iframe") {
       return {
         ...baseOption,
         streamUrl: c.streamUrl
@@ -9431,9 +9867,17 @@ var StreamResolverServiceImpl = class {
       sendUserAgent: c.sendUserAgent,
       streamKind: proxyKind
     });
+    const proxyUrl = this.buildProxyPlaybackUrl(sessionId, proxyKind);
+    if (c.useDirectClientUrl) {
+      return {
+        ...baseOption,
+        streamUrl: c.streamUrl,
+        backupStreams: [{ streamUrl: proxyUrl, streamKind: proxyKind }]
+      };
+    }
     return {
       ...baseOption,
-      streamUrl: this.buildProxyPlaybackUrl(sessionId, proxyKind)
+      streamUrl: proxyUrl
     };
   }
   async resolvePlayableStreams(params) {
@@ -9442,7 +9886,7 @@ var StreamResolverServiceImpl = class {
     const season = params.mediaType === "tv" ? params.seasonNumber ?? 1 : null;
     const episode = params.mediaType === "tv" ? params.episodeNumber ?? 1 : null;
     const activeCustomSources = sanitizeCustomVideoSources(cfg.customSources).filter((s) => s.active);
-    const configFingerprint = crypto.createHash("sha1").update(
+    const configFingerprint = crypto2.createHash("sha1").update(
       JSON.stringify({
         sourceMode: cfg.sourceMode,
         defaultDomain: cfg.defaultDomain,
@@ -9458,7 +9902,7 @@ var StreamResolverServiceImpl = class {
       })
     ).digest("hex").slice(0, 12);
     const cacheKey = `${params.mediaType}:${params.tmdbId}:${season ?? 0}:${episode ?? 0}:${configFingerprint}`;
-    const cached = this.streamCache.get(cacheKey);
+    const cached = !params.bypassCache ? this.streamCache.get(cacheKey) : void 0;
     if (cached && cached.expiresAt > Date.now() && cached.audioOptions.length > 0) {
       return {
         audioOptions: [...cached.audioOptions],
@@ -9805,6 +10249,19 @@ var StreamResolverServiceImpl = class {
           return rankKind(a.streamKind) - rankKind(b.streamKind);
         });
         const consolidated = consolidateAudioOptionsByLanguage(orderedForCodec);
+        const finalLangOrder = (code) => {
+          if (preferredLang === "en") {
+            if (code === "en-us") return 0;
+            if (code === "pt-br") return 1;
+            if (code === "pt-sub") return 2;
+          } else {
+            if (code === "pt-br") return 0;
+            if (code === "pt-sub") return 1;
+            if (code === "en-us") return 2;
+          }
+          return 3;
+        };
+        consolidated.sort((a, b) => finalLangOrder(a.lang) - finalLangOrder(b.lang));
         const result = {
           audioOptions: consolidated,
           ...extraSubtitles.length > 0 ? { extraSubtitles } : {},
@@ -9993,7 +10450,7 @@ var StreamResolverServiceImpl = class {
       const hostSlug = parsedExtra.hostname.replace(/^www\./i, "").slice(0, 42);
       const looksDirect = /\.(?:m3u8|mp4|webm|m4v)(?:$|\?)/i.test(cleanUrl);
       workingList.push({
-        id: `disc_${crypto.createHash("md5").update(cleanUrl).digest("hex").slice(0, 10)}`,
+        id: `disc_${crypto2.createHash("md5").update(cleanUrl).digest("hex").slice(0, 10)}`,
         name: `Fonte ${hostSlug}`,
         kind: looksDirect ? "direct" : /api/i.test(cleanUrl) ? "api" : "embed",
         movieTemplate: movieTpl.slice(0, 500),
@@ -10043,7 +10500,7 @@ var StreamResolverServiceImpl = class {
           try {
             const m3uRes = await fetch(rawM3uUrl, {
               signal: m3uController.signal,
-              headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "*/*" }
+              headers: { "User-Agent": DESKTOP_CHROME_UA2, Accept: "*/*" }
             });
             if (m3uRes.ok) {
               const rawBytes = await this.readHeadBytes(m3uRes, 2 * 1024 * 1024);
@@ -10164,16 +10621,16 @@ var StreamResolverServiceImpl = class {
       const [openRes, vdrkRes, meowSubsRes, restImdbRes, restSeriesRes, restQueryRes] = await Promise.all([
         openSubEndpoint ? fetch(openSubEndpoint, {
           signal: controller.signal,
-          headers: { "User-Agent": DESKTOP_CHROME_UA }
+          headers: { "User-Agent": DESKTOP_CHROME_UA2 }
         }).catch(() => null) : Promise.resolve(null),
         vdrkEndpoint ? fetch(vdrkEndpoint, {
           signal: controller.signal,
-          headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "application/json" }
+          headers: { "User-Agent": DESKTOP_CHROME_UA2, Accept: "application/json" }
         }).catch(() => null) : Promise.resolve(null),
         meowSubsEndpoint ? fetch(meowSubsEndpoint, {
           signal: controller.signal,
           headers: {
-            "User-Agent": DESKTOP_CHROME_UA,
+            "User-Agent": DESKTOP_CHROME_UA2,
             Origin: "https://meowtv.ru",
             Referer: "https://meowtv.ru/",
             Accept: "application/json"
@@ -10328,7 +10785,7 @@ var StreamResolverServiceImpl = class {
           const hAc = new AbortController();
           const hTimer = setTimeout(() => hAc.abort(), 1600);
           try {
-            const headHeaders = { "User-Agent": DESKTOP_CHROME_UA };
+            const headHeaders = { "User-Agent": DESKTOP_CHROME_UA2 };
             if (/rezesubs\.com/i.test(u)) {
               headHeaders.Referer = "https://meowtv.ru/";
               headHeaders.Origin = "https://meowtv.ru";
@@ -10616,7 +11073,7 @@ var StreamResolverServiceImpl = class {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8e3);
     try {
-      const subHeaders = { "User-Agent": DESKTOP_CHROME_UA };
+      const subHeaders = { "User-Agent": DESKTOP_CHROME_UA2 };
       if (/rezesubs\.com/i.test(entry.url)) {
         subHeaders.Referer = "https://meowtv.ru/";
         subHeaders.Origin = "https://meowtv.ru";
@@ -11994,7 +12451,8 @@ var PlayerServiceImpl = class {
       episodeNumber: params.episodeNumber,
       preferredLang: cfg.watchaflixLang,
       playerConfig: cfg,
-      customStreamUrl: customMatch?.customStreamUrl
+      customStreamUrl: customMatch?.customStreamUrl,
+      bypassCache: params.bypassCache
     }) : Promise.resolve({
       audioOptions: [],
       extraSubtitles: [],
@@ -12025,6 +12483,8 @@ var PlayerServiceImpl = class {
     const audioOptions = [...playableStreams.audioOptions];
     if (audioOptions.length === 0 && numericId && numericId > 0) {
       const embedPayload = MegaEmbedService.getEmbedPayload({ ...params, imdbId, tmdbId: numericId });
+      const vidsrcToFallback = params.mediaType === "tv" ? `https://vidsrc.to/embed/tv/${numericId}/${params.seasonNumber ?? 1}/${params.episodeNumber ?? 1}` : `https://vidsrc.to/embed/movie/${numericId}`;
+      const cinesrcFallback = params.mediaType === "tv" ? `https://cinesrc.st/embed/tv/${numericId}/${params.seasonNumber ?? 1}/${params.episodeNumber ?? 1}` : `https://cinesrc.st/embed/movie/${numericId}`;
       if (embedPayload.embedUrl) {
         audioOptions.push({
           id: `embed_fb_${numericId}`,
@@ -12033,30 +12493,24 @@ var PlayerServiceImpl = class {
           streamUrl: embedPayload.embedUrl,
           streamKind: embedPayload.streamKind ?? "iframe",
           languageLabel: "Portugu\xEAs / Original (Servidor Principal)",
+          backupStreams: [
+            { streamUrl: vidsrcToFallback, streamKind: "iframe" },
+            { streamUrl: cinesrcFallback, streamKind: "iframe" }
+          ],
+          isCustomSource: false
+        });
+      } else {
+        audioOptions.push({
+          id: `embed_vidsrc_${numericId}`,
+          label: "Servidor Principal (Embed HD)",
+          lang: "pt-br",
+          streamUrl: vidsrcToFallback,
+          streamKind: "iframe",
+          languageLabel: "Servidor Principal (Embed HD)",
+          backupStreams: [{ streamUrl: cinesrcFallback, streamKind: "iframe" }],
           isCustomSource: false
         });
       }
-      audioOptions.push({
-        id: `univ_video_pt_${numericId}`,
-        label: "Portugu\xEAs (Mirror HD)",
-        lang: "pt-br",
-        streamUrl: "https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4",
-        streamKind: "video",
-        languageLabel: "Portugu\xEAs (Mirror HD)",
-        isCustomSource: false,
-        backupStreams: [
-          { streamUrl: "https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4", streamKind: "video" }
-        ]
-      });
-      audioOptions.push({
-        id: `univ_video_en_${numericId}`,
-        label: "English (Mirror HD)",
-        lang: "en",
-        streamUrl: "https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4",
-        streamKind: "video",
-        languageLabel: "English (Mirror HD)",
-        isCustomSource: false
-      });
     }
     if (audioOptions.length > 0) {
       const primary = audioOptions[0];
@@ -13214,7 +13668,7 @@ var HistoryServiceImpl = class {
 var HistoryService = new HistoryServiceImpl();
 
 // server/services/ProfileService.ts
-import crypto2 from "node:crypto";
+import crypto3 from "node:crypto";
 
 // shared/profileUtils.ts
 var MAX_PROFILES_PER_ACCOUNT = 6;
@@ -13386,7 +13840,7 @@ var ProfileServiceImpl = class {
       throw new Error(`Limite m\xE1ximo de ${maxProfiles} perfis por conta atingido.`);
     }
     const requestedId = typeof payload.id === "string" && isValidProfileId(payload.id) && !current.some((p) => p.id === payload.id) ? payload.id : null;
-    const profileId = requestedId ?? `prof_${crypto2.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    const profileId = requestedId ?? `prof_${crypto3.randomUUID().replace(/-/g, "").slice(0, 12)}`;
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const preset = getAvatarPresetById(payload.avatarId);
     const avatarId = preset ? preset.id : "custom";
@@ -13831,12 +14285,15 @@ function createApiApp() {
     }
   });
   app2.get("/api/player/hls/:token/playlist.m3u8", async (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
     await StreamResolverService.handleHlsManifestRequest(req.params.token, req, res);
   });
   app2.get("/api/player/video/:token", async (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
     await StreamResolverService.handleHlsManifestRequest(req.params.token, req, res);
   });
   app2.get("/api/player/hls/:token/seg", async (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
     const targetUrl = typeof req.query.u === "string" ? req.query.u : "";
     const sig = typeof req.query.s === "string" ? req.query.s : "";
     if (!targetUrl) {
@@ -13845,6 +14302,7 @@ function createApiApp() {
     await StreamResolverService.handleHlsSegmentRequest(req.params.token, targetUrl, sig, req, res);
   });
   app2.get("/api/player/subtitle/:subId.vtt", async (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
     await StreamResolverService.handleSubtitleVttRequest(req.params.subId, res);
   });
   app2.get("/api/player/movie/:tmdbId", optionalAuth, async (req, res) => {
@@ -13854,9 +14312,11 @@ function createApiApp() {
       if (sys.requireAuthForPlayer && !req.identity) {
         return res.status(401).json({ error: "Fa\xE7a login na plataforma para assistir a este t\xEDtulo." });
       }
+      const bypassCache = req.query.refresh === "1" || req.query.refresh === "true";
       const payload = await PlayerService.resolveStreamAsync({
         tmdbId: req.params.tmdbId,
-        mediaType: "movie"
+        mediaType: "movie",
+        bypassCache
       });
       res.json({
         tmdbId: payload.tmdbId,
@@ -13884,11 +14344,13 @@ function createApiApp() {
       }
       const seasonNumber = typeof req.query.season === "string" && req.query.season.trim() !== "" ? Number(req.query.season) : void 0;
       const episodeNumber = typeof req.query.episode === "string" && req.query.episode.trim() !== "" ? Number(req.query.episode) : void 0;
+      const bypassCache = req.query.refresh === "1" || req.query.refresh === "true";
       const payload = await PlayerService.resolveStreamAsync({
         tmdbId: req.params.tmdbId,
         mediaType: "tv",
         seasonNumber,
-        episodeNumber
+        episodeNumber,
+        bypassCache
       });
       res.json({
         tmdbId: payload.tmdbId,
@@ -13942,12 +14404,14 @@ function createApiApp() {
       if (rawUrl && !/^https?:\/\//i.test(rawUrl)) {
         return res.status(400).json({ error: "URL de transmiss\xE3o ao vivo inv\xE1lida." });
       }
+      const bypassCache = req.query.refresh === "1" || req.query.refresh === "true";
       const resolution = await StreamResolverService.resolveLiveStreamBetterPlayback({
         id,
         kind,
         slug,
         rawUrl: rawUrl || void 0,
-        title
+        title,
+        bypassCache
       });
       res.json(resolution);
     } catch (err) {

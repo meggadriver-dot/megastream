@@ -89,45 +89,84 @@ function toJoinedString(val: unknown): string {
   return '';
 }
 
+function expandSpellingVariants(title: string): string[] {
+  const out = [title];
+  if (/\bcolour\b/i.test(title)) {
+    out.push(title.replace(/\bcolour\b/gi, 'color'));
+  } else if (/\bcolor\b/i.test(title)) {
+    out.push(title.replace(/\bcolor\b/gi, 'colour'));
+  }
+  return out;
+}
+
 function hasStrongTitleMatch(
   candidateText: string,
   titleVariants: string[]
 ): { matched: boolean; score: number } {
   const normCandidate = normalizeMediaSearchText(candidateText);
   if (!normCandidate) return { matched: false, score: 0 };
-  const candidateTokens = new Set(normCandidate.split(/\s+/).filter(Boolean));
+  const candidateTokensList = normCandidate.split(/\s+/).filter(Boolean);
+  const candidateTokens = new Set(candidateTokensList);
 
   let bestScore = 0;
-  for (const rawTitle of titleVariants) {
+  const expandedVariants = titleVariants.flatMap(expandSpellingVariants);
+  for (const rawTitle of expandedVariants) {
     const normTitle = normalizeMediaSearchText(rawTitle);
     if (!normTitle || normTitle.length < 2) continue;
 
+    const rawTokenCount = normTitle.split(/\s+/).filter(Boolean).length;
+    const meaningfulTokens = extractMediaTitleTokens(rawTitle);
+    const isShortTitle = meaningfulTokens.length <= 1;
+
+    if (normCandidate === normTitle) {
+      bestScore = Math.max(bestScore, 1.0);
+      continue;
+    }
+
     if (
-      normCandidate === normTitle ||
-      normCandidate.startsWith(`${normTitle} `) ||
-      normCandidate.includes(` ${normTitle} `) ||
-      normCandidate.endsWith(` ${normTitle}`)
+      !isShortTitle &&
+      (normCandidate.startsWith(`${normTitle} `) ||
+        normCandidate.includes(` ${normTitle} `) ||
+        normCandidate.endsWith(` ${normTitle}`))
     ) {
       bestScore = Math.max(bestScore, 1.0);
       continue;
     }
 
+    if (isShortTitle && normCandidate.startsWith(`${normTitle} `)) {
+      const trailing = normCandidate.slice(normTitle.length + 1).trim();
+      if (
+        /^(?:dublado|legendado|completo|completa|full|hd|4k|1080p|720p|480p|pt|ptbr|pt-br|en|es|(?:19|20)\d{2}|(?:\d{1,2}[aªoº]?\s*)?(?:temporada|temp|season)|s\d{1,2}|t\d{1,2}|ep?\s*\d{1,3}|capitulo|episodio)\b/i.test(
+          trailing
+        )
+      ) {
+        bestScore = Math.max(bestScore, 0.96);
+        continue;
+      }
+    }
+
     // Also allow compact match without spaces/punctuation (e.g. "euapatroaeascriancass01e01")
     const compactCandidate = normCandidate.replace(/\s+/g, '');
     const compactTitle = normTitle.replace(/\s+/g, '');
-    if (compactTitle.length >= 6 && compactCandidate.includes(compactTitle)) {
+    if (!isShortTitle && compactTitle.length >= 6 && compactCandidate.includes(compactTitle)) {
       bestScore = Math.max(bestScore, 0.95);
       continue;
     }
 
-    const tokens = extractMediaTitleTokens(rawTitle);
-    if (tokens.length === 0) continue;
+    if (meaningfulTokens.length === 0) continue;
     let hits = 0;
-    for (const t of tokens) {
+    for (const t of meaningfulTokens) {
       if (candidateTokens.has(t)) hits += 1;
     }
-    const ratio = hits / tokens.length;
-    if ((tokens.length <= 2 && hits === tokens.length) || (tokens.length >= 3 && ratio >= 0.8)) {
+    const ratio = hits / meaningfulTokens.length;
+    if (meaningfulTokens.length === 1) {
+      if (hits === 1 && candidateTokensList.length <= rawTokenCount + 2) {
+        bestScore = Math.max(bestScore, 0.78);
+      }
+    } else if (
+      (meaningfulTokens.length === 2 && hits === 2) ||
+      (meaningfulTokens.length >= 3 && ratio >= 0.8)
+    ) {
       bestScore = Math.max(bestScore, ratio * 0.9);
     }
   }

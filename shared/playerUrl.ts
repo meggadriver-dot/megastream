@@ -142,24 +142,20 @@ export const CUSTOM_SOURCE_LANG_OPTIONS: readonly CustomSourceLangMeta[] = [
   { value: 'sub', label: 'Legendado (PT-BR)', shortTag: 'LEG', langCode: 'pt-sub' },
   { value: 'en', label: 'Inglês / Original', shortTag: 'EN', langCode: 'en-us' },
   { value: 'es', label: 'Espanhol', shortTag: 'ES', langCode: 'es-es' },
-  { value: 'fr', label: 'Francês', shortTag: 'FR', langCode: 'fr' },
-  { value: 'de', label: 'Alemão', shortTag: 'DE', langCode: 'de' },
-  { value: 'it', label: 'Italiano', shortTag: 'IT', langCode: 'it' },
-  { value: 'ja', label: 'Japonês', shortTag: 'JA', langCode: 'ja' },
-  { value: 'ko', label: 'Coreano', shortTag: 'KO', langCode: 'ko' },
-  { value: 'hi', label: 'Hindi', shortTag: 'HI', langCode: 'hi' },
-  { value: 'ru', label: 'Russo', shortTag: 'RU', langCode: 'ru' },
-  { value: 'ar', label: 'Árabe', shortTag: 'AR', langCode: 'ar' },
-  { value: 'zh', label: 'Chinês', shortTag: 'ZH', langCode: 'zh' },
-  { value: 'nl', label: 'Holandês', shortTag: 'NL', langCode: 'nl' },
-  { value: 'pl', label: 'Polonês', shortTag: 'PL', langCode: 'pl' },
-  { value: 'tr', label: 'Turco', shortTag: 'TR', langCode: 'tr' },
   { value: 'auto', label: 'Automático', shortTag: 'AUTO', langCode: 'auto' },
 ] as const;
 
 export function sanitizeCustomVideoSourceLang(input: unknown): CustomVideoSourceLang {
-  const supported = CUSTOM_SOURCE_LANG_OPTIONS.find((option) => option.value === input);
-  return supported?.value ?? 'auto';
+  if (
+    input === 'pt' ||
+    input === 'sub' ||
+    input === 'en' ||
+    input === 'es' ||
+    input === 'auto'
+  ) {
+    return input;
+  }
+  return 'auto';
 }
 
 export function hasUrlTemplatePlaceholder(template?: string | null): boolean {
@@ -209,37 +205,12 @@ const EXTENDED_LANG_META: Record<string, { label: string; shortTag: string; lang
   tur: { label: 'Turco', shortTag: 'TR', langCode: 'tr' },
 };
 
-export function normalizeMediaLanguage(input?: string | null): string {
-  const value = (input || '').trim().toLowerCase().replace(/_/g, '-');
-  if (!value) return '';
-  // "Legendado" describes subtitle availability, not the audio track language.
-  if (value === 'pt-sub' || value === 'sub' || value === 'legendado') return 'auto';
-  const aliases: Record<string, string> = {
-    'pt': 'pt', 'pt-br': 'pt', 'por': 'pt', 'pob': 'pt', 'portuguese': 'pt',
-    'en': 'en', 'en-us': 'en', 'en-gb': 'en', 'eng': 'en', 'english': 'en',
-    'es': 'es', 'es-es': 'es', 'spa': 'es', 'spanish': 'es',
-    'fr': 'fr', 'fra': 'fr', 'fre': 'fr', 'french': 'fr',
-    'de': 'de', 'deu': 'de', 'ger': 'de', 'german': 'de',
-    'it': 'it', 'ita': 'it', 'italian': 'it',
-    'ja': 'ja', 'jpn': 'ja', 'japanese': 'ja',
-    'ko': 'ko', 'kor': 'ko', 'korean': 'ko',
-    'hi': 'hi', 'hin': 'hi', 'hindi': 'hi',
-    'ru': 'ru', 'rus': 'ru', 'russian': 'ru',
-    'ar': 'ar', 'ara': 'ar', 'arabic': 'ar',
-    'zh': 'zh', 'zho': 'zh', 'chi': 'zh', 'chinese': 'zh',
-    'nl': 'nl', 'nld': 'nl', 'dut': 'nl',
-    'pl': 'pl', 'pol': 'pl', 'tr': 'tr', 'tur': 'tr',
-  };
-  const base = value.split('-')[0];
-  return aliases[value] || aliases[base] || base;
-}
-
 export function getCustomSourceLangMeta(lang?: string | null): CustomSourceLangMeta {
   const normalized = (lang || '').trim().toLowerCase();
   if (normalized === 'sub' || normalized === 'pt-sub' || normalized === 'legendado') {
     return CUSTOM_SOURCE_LANG_OPTIONS[1];
   }
-  if (normalized === 'pt' || normalized === 'pt-br' || normalized === 'pob' || normalized === 'por' || normalized === 'dublado' || normalized === 'portuguese') {
+  if (normalized === 'pt' || normalized === 'pt-br' || normalized === 'dublado' || normalized === 'portuguese') {
     return CUSTOM_SOURCE_LANG_OPTIONS[0];
   }
   if (normalized === 'en' || normalized === 'en-us' || normalized === 'original' || normalized === 'english') {
@@ -248,17 +219,16 @@ export function getCustomSourceLangMeta(lang?: string | null): CustomSourceLangM
   if (normalized === 'es' || normalized === 'es-es' || normalized === 'espanhol' || normalized === 'spanish') {
     return CUSTOM_SOURCE_LANG_OPTIONS[3];
   }
-  if (normalized === 'auto') return CUSTOM_SOURCE_LANG_OPTIONS.find((option) => option.value === 'auto')!;
   const extended = EXTENDED_LANG_META[normalized];
   if (extended) {
     return {
-      value: extended.langCode as CustomVideoSourceLang,
+      value: 'auto',
       label: extended.label,
       shortTag: extended.shortTag,
       langCode: extended.langCode,
     };
   }
-  return CUSTOM_SOURCE_LANG_OPTIONS.find((option) => option.value === 'auto')!;
+  return CUSTOM_SOURCE_LANG_OPTIONS[4];
 }
 
 export function formatSourceLanguageOptionLabel(
@@ -300,12 +270,22 @@ export function consolidateAudioOptionsByLanguage(
 ): PlayerAudioOption[] {
   if (!Array.isArray(options) || options.length === 0) return [];
 
-  // Keep every configured source available for failover. Direct HLS/MP4
-  // sources are preferred, but iframe providers remain valid fallbacks.
-  const ordered = [...options].sort((a, b) => {
-    const aDirect = a.streamKind === 'iframe' ? 1 : 0;
-    const bDirect = b.streamKind === 'iframe' ? 1 : 0;
-    return aDirect - bDirect;
+  const hasDirectStream = options.some(
+    (opt) => opt.streamKind === 'hls' || opt.streamKind === 'video'
+  );
+  const filtered = hasDirectStream
+    ? options.filter((opt) => opt.streamKind === 'hls' || opt.streamKind === 'video')
+    : options;
+
+  // Prefer direct HLS/MP4 (and direct server URLs over /api/ proxy) before iframe within the same priority tier
+  const ordered = [...filtered].sort((a, b) => {
+    const rankOpt = (opt: PlayerAudioOption): number => {
+      if (opt.streamKind === 'iframe') return 4;
+      const isDirect = /^https?:\/\//i.test((opt.streamUrl || '').trim());
+      if (opt.streamKind === 'hls') return isDirect ? 0 : 1;
+      return isDirect ? 2 : 3;
+    };
+    return rankOpt(a) - rankOpt(b);
   });
 
   const grouped = new Map<string, PlayerAudioOption>();
@@ -314,9 +294,14 @@ export function consolidateAudioOptionsByLanguage(
   for (const opt of ordered) {
     const meta = getCustomSourceLangMeta(opt.lang);
     const hasSpecificLang = meta.langCode !== 'auto';
-    // A display label such as "Original" is not reliable language metadata.
-    // Only a recognized language code may be presented as a specific language.
-    const cleanLanguageLabel = hasSpecificLang ? meta.label : 'Idioma não informado';
+    const isUnknownAuto =
+      !hasSpecificLang &&
+      (!opt.languageLabel || opt.languageLabel === 'Automático');
+    const cleanLanguageLabel = isUnknownAuto
+      ? 'Áudio Original'
+      : hasSpecificLang
+        ? meta.label
+        : opt.languageLabel!;
     const groupKey = hasSpecificLang ? meta.langCode : 'auto';
     const canonicalLang = hasSpecificLang ? meta.langCode : 'auto';
 

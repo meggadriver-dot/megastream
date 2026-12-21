@@ -295,10 +295,68 @@ service cloud.firestore {
 
     function isValidAdminSecrets(data) {
       return data.keys().hasAll(['updatedAt'])
-        && data.keys().hasOnly(['tmdbAccessToken', 'geminiApiKey', 'streamBetterApiKey', 'updatedAt'])
+        && data.keys().hasOnly([
+          'tmdbAccessToken', 'geminiApiKey', 'streamBetterApiKey',
+          'mcpTokenHash', 'mcpTokenMask', 'ftpPassword', 'updatedAt'
+        ])
         && (!('tmdbAccessToken' in data) || (data.tmdbAccessToken is string && data.tmdbAccessToken.size() <= 500))
         && (!('geminiApiKey' in data) || (data.geminiApiKey is string && data.geminiApiKey.size() <= 500))
         && (!('streamBetterApiKey' in data) || (data.streamBetterApiKey is string && data.streamBetterApiKey.size() <= 500))
+        && (!('mcpTokenHash' in data) || (data.mcpTokenHash is string && data.mcpTokenHash.size() <= 128))
+        && (!('mcpTokenMask' in data) || (data.mcpTokenMask is string && data.mcpTokenMask.size() <= 40))
+        && (!('ftpPassword' in data) || (data.ftpPassword is string && data.ftpPassword.size() <= 500))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMcpSettings(mcp) {
+      return mcp is map
+        && mcp.keys().hasAll([
+          'enabled', 'allowFileRead', 'allowFileWrite', 'allowFileDelete',
+          'allowDirectoryList', 'allowedRoots', 'maxFileSizeKb'
+        ])
+        && mcp.keys().hasOnly([
+          'enabled', 'allowFileRead', 'allowFileWrite', 'allowFileDelete',
+          'allowDirectoryList', 'allowedRoots', 'maxFileSizeKb', 'updatedAt'
+        ])
+        && mcp.enabled is bool
+        && mcp.allowFileRead is bool
+        && mcp.allowFileWrite is bool
+        && mcp.allowFileDelete is bool
+        && mcp.allowDirectoryList is bool
+        && mcp.allowedRoots is list
+        && mcp.allowedRoots.size() <= 10
+        && (mcp.allowedRoots.size() == 0 || (mcp.allowedRoots[0] is string && mcp.allowedRoots[0].size() <= 32))
+        && mcp.allowedRoots.hasOnly(['src', 'shared', 'server', 'public'])
+        && mcp.maxFileSizeKb is number && mcp.maxFileSizeKb >= 16 && mcp.maxFileSizeKb <= 2048
+        && (!('updatedAt' in mcp) || (mcp.updatedAt is string && mcp.updatedAt.size() <= 40));
+    }
+
+    function isValidFtpSettings(ftp) {
+      return ftp is map
+        && ftp.keys().hasAll([
+          'enabled', 'protocol', 'host', 'port', 'username',
+          'remotePath', 'passive', 'rejectUnauthorized'
+        ])
+        && ftp.keys().hasOnly([
+          'enabled', 'protocol', 'host', 'port', 'username',
+          'remotePath', 'passive', 'rejectUnauthorized', 'updatedAt'
+        ])
+        && ftp.enabled is bool
+        && ftp.protocol in ['ftps', 'ftp']
+        && ftp.host is string && ftp.host.size() <= 253
+        && ftp.port is number && ftp.port >= 1 && ftp.port <= 65535
+        && ftp.username is string && ftp.username.size() <= 120
+        && ftp.remotePath is string && ftp.remotePath.size() <= 300
+        && ftp.passive is bool
+        && ftp.rejectUnauthorized is bool
+        && (!('updatedAt' in ftp) || (ftp.updatedAt is string && ftp.updatedAt.size() <= 40));
+    }
+
+    function isValidIntegrationConnections(data) {
+      return data.keys().hasAll(['mcp', 'ftp', 'updatedAt'])
+        && data.keys().hasOnly(['mcp', 'ftp', 'updatedAt'])
+        && isValidMcpSettings(data.mcp)
+        && isValidFtpSettings(data.ftp)
         && data.updatedAt is timestamp;
     }
 
@@ -510,6 +568,16 @@ service cloud.firestore {
         && isValidAdminSecrets(incoming())
         && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(secretId);
+    }
+
+    // Collection: /integrationConnections/{configId}
+    match /integrationConnections/{configId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(configId)
+        && isValidIntegrationConnections(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(configId);
     }
 
     // Collection: /customCatalog/{mediaId}

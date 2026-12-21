@@ -7,7 +7,9 @@ import type {
   CustomVideoSource,
   FavoriteItem,
   HistoryItem,
+  IntegrationConnectionsConfig,
   LiveChannel,
+  McpActivityLogEntry,
   MegaEmbedDomain,
   MegaEmbedPlayer,
   PlayerAspectMode,
@@ -25,6 +27,7 @@ import type {
   WatermarkPosition,
   WatermarkSize,
 } from '../../shared/types.ts';
+import { DEFAULT_CONNECTIONS_CONFIG } from '../../shared/integrationsUtils.ts';
 
 export interface StoredPlayerSettings {
   sourceMode?: PlayerSourceMode;
@@ -65,6 +68,9 @@ export interface StoredAdminSecrets {
   tmdbAccessToken?: string;
   geminiApiKey?: string;
   streamBetterApiKey?: string;
+  mcpTokenHash?: string;
+  mcpTokenMask?: string;
+  ftpPassword?: string;
   updatedAt?: string;
 }
 
@@ -95,6 +101,10 @@ export interface IRepositoryStore {
   saveSystemSettings(settings: SystemSettings): SystemSettings;
   getAdminSecrets(): StoredAdminSecrets;
   saveAdminSecrets(secrets: StoredAdminSecrets): StoredAdminSecrets;
+  getConnectionsConfig(): IntegrationConnectionsConfig;
+  saveConnectionsConfig(config: IntegrationConnectionsConfig): IntegrationConnectionsConfig;
+  addMcpActivity(entry: Omit<McpActivityLogEntry, 'id' | 'timestamp'>): McpActivityLogEntry;
+  getMcpActivity(limit?: number): McpActivityLogEntry[];
   getCustomCatalog(): CustomMediaItem[];
   upsertCustomMedia(item: CustomMediaItem): CustomMediaItem;
   deleteCustomMedia(id: string): boolean;
@@ -117,6 +127,8 @@ interface PersistedState {
   playerSettings?: StoredPlayerSettings;
   systemSettings?: SystemSettings;
   adminSecrets?: StoredAdminSecrets;
+  connectionsConfig?: IntegrationConnectionsConfig;
+  mcpActivity?: McpActivityLogEntry[];
   customCatalog?: Record<string, CustomMediaItem>;
   logs: SystemLogEntry[];
   totalPlaybacks: number;
@@ -336,6 +348,35 @@ class JsonRepositoryStore implements IRepositoryStore {
     this.state.adminSecrets = secrets;
     this.save();
     return secrets;
+  }
+
+  getConnectionsConfig(): IntegrationConnectionsConfig {
+    return this.state.connectionsConfig ?? {
+      mcp: { ...DEFAULT_CONNECTIONS_CONFIG.mcp },
+      ftp: { ...DEFAULT_CONNECTIONS_CONFIG.ftp },
+      updatedAt: DEFAULT_CONNECTIONS_CONFIG.updatedAt,
+    };
+  }
+
+  saveConnectionsConfig(config: IntegrationConnectionsConfig): IntegrationConnectionsConfig {
+    this.state.connectionsConfig = config;
+    this.save();
+    return config;
+  }
+
+  addMcpActivity(entry: Omit<McpActivityLogEntry, 'id' | 'timestamp'>): McpActivityLogEntry {
+    const item: McpActivityLogEntry = {
+      id: `mcp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      ...entry,
+    };
+    this.state.mcpActivity = [item, ...(this.state.mcpActivity ?? [])].slice(0, 80);
+    this.save();
+    return item;
+  }
+
+  getMcpActivity(limit = 40): McpActivityLogEntry[] {
+    return (this.state.mcpActivity ?? []).slice(0, limit);
   }
 
   getCustomCatalog(): CustomMediaItem[] {

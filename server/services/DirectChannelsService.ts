@@ -5,8 +5,14 @@ import {
   parseDirectChannelM3u,
   type DirectChannelGroup,
 } from '../../shared/directChannelUtils.ts';
+import {
+  evaluateDirectClientEligibility,
+  parseCorsAllowsArbitraryOrigin,
+  PROBE_CLIENT_ORIGIN,
+} from '../../shared/directPlaybackPolicy.ts';
 import type { LiveChannel, LiveEpgProgram, LiveHubChannel } from '../../shared/types.ts';
 import { CacheService } from './CacheService.ts';
+import { PlutoTvService } from './PlutoTvService.ts';
 import { SystemSettingsService } from './SystemSettingsService.ts';
 
 const DESKTOP_UA =
@@ -63,9 +69,13 @@ class DirectChannelsServiceImpl {
     }
   }
 
-  private async getChannelGroups(includeAdult: boolean): Promise<DirectChannelGroup[]> {
+  private async getChannelGroups(
+    includeAdult: boolean,
+    bypassCache = false
+  ): Promise<DirectChannelGroup[]> {
     const now = Date.now();
     if (
+      !bypassCache &&
       this.groupsCache &&
       this.groupsCache.includeAdult === includeAdult &&
       now - this.groupsCache.fetchedAt < this.listTtlMs
@@ -74,6 +84,7 @@ class DirectChannelsServiceImpl {
     }
 
     const [
+      plutoLiveGroups,
       brText,
       plutoBrText,
       freeTvBrText,
@@ -89,6 +100,7 @@ class DirectChannelsServiceImpl {
       catKidsText,
       porText,
     ] = await Promise.all([
+      PlutoTvService.getLiveBrazilChannelGroups(bypassCache).catch(() => [] as DirectChannelGroup[]),
       this.fetchPlaylistText(DIRECT_IPTV_PLAYLIST_URLS.brazil),
       this.fetchPlaylistText(DIRECT_IPTV_PLAYLIST_URLS.plutoBrazil),
       this.fetchPlaylistText(DIRECT_IPTV_PLAYLIST_URLS.freeTvBrazil),
@@ -134,7 +146,8 @@ class DirectChannelsServiceImpl {
       }
     };
 
-    // Prioritize Brazilian & Pluto playlists first, then Free-TV, categories, and Portuguese mirrors
+    // Prioritize live official Pluto BR + Brazilian playlists first, then Free-TV, categories, and Portuguese mirrors
+    addGroups(plutoLiveGroups, 34);
     addGroups(parseDirectChannelM3u(brText, includeAdult), 30);
     addGroups(parseDirectChannelM3u(plutoBrText, includeAdult), 28);
     addGroups(parseDirectChannelM3u(freeTvBrText, includeAdult), 22);
@@ -166,10 +179,23 @@ class DirectChannelsServiceImpl {
   }
 
   async probeDirectHlsUrl(url: string, timeoutMs = 3200): Promise<boolean> {
-    if (!/^https?:\/\//i.test(url)) return false;
-    const cacheKey = `direct_probe:${url}`;
-    const cached = CacheService.get<{ ok: boolean }>(cacheKey);
-    if (cached !== null) return cached.ok;
+    const res = await this.probeDirectHlsWithCors(url, timeoutMs);
+    return res.ok;
+  }
+
+  async probeDirectHlsWithCors(
+    url: string,
+    timeoutMs = 3200,
+    bypassCache = false
+  ): Promise<{ ok: boolean; directClientOk: boolean; finalUrl?: string }> {
+    if (!/^https?:\/\//i.test(url)) return { ok: false, directClientOk: false };
+    const cacheKey = `direct_probe_v2:${url}`;
+    if (!bypassCache) {
+      const cached = CacheService.get<{ ok: boolean; directClientOk: boolean; finalUrl?: string }>(
+        cacheKey
+      );
+      if (cached !== null) return cached;
+    }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -180,26 +206,42 @@ class DirectChannelsServiceImpl {
         signal: controller.signal,
         headers: {
           'User-Agent': DESKTOP_UA,
+          Origin: PROBE_CLIENT_ORIGIN,
           Accept: 'application/vnd.apple.mpegurl, application/x-mpegURL, */*',
         },
       });
       if (!res.ok) {
         await res.body?.cancel().catch(() => {});
-        CacheService.set(cacheKey, { ok: false }, 3 * 60 * 1000);
-        return false;
+        const fail = { ok: false, directClientOk: false };
+        CacheService.set(cacheKey, fail, 3 * 60 * 1000);
+        return fail;
       }
 
+      const finalUrl = res.url || url;
+      const acao = res.headers.get('access-control-allow-origin');
+      const corsAllowed = parseCorsAllowsArbitraryOrigin(acao, PROBE_CLIENT_ORIGIN);
       const ct = (res.headers.get('content-type') || '').toLowerCase();
       if (ct.includes('text/html') || ct.includes('application/xhtml')) {
         await res.body?.cancel().catch(() => {});
-        CacheService.set(cacheKey, { ok: false }, 5 * 60 * 1000);
-        return false;
+        const fail = { ok: false, directClientOk: false };
+        CacheService.set(cacheKey, fail, 5 * 60 * 1000);
+        return fail;
       }
 
       if (ct.includes('video/mp2t') || ct.includes('video/mp4')) {
         await res.body?.cancel().catch(() => {});
-        CacheService.set(cacheKey, { ok: true }, this.probeTtlMs);
-        return true;
+        const result = {
+          ok: true,
+          finalUrl,
+          directClientOk: evaluateDirectClientEligibility({
+            url: finalUrl,
+            streamKind: 'hls',
+            sendReferer: false,
+            corsAllowed,
+          }),
+        };
+        CacheService.set(cacheKey, result, this.probeTtlMs);
+        return result;
       }
 
       const reader = res.body?.getReader();
@@ -207,31 +249,79 @@ class DirectChannelsServiceImpl {
       if (reader) {
         const decoder = new TextDecoder();
         let bytes = 0;
-        while (bytes < 2048) {
+        while (bytes < 4096) {
           const chunk = await reader.read();
           if (chunk.done) break;
           bytes += chunk.value?.byteLength ?? 0;
           headText += decoder.decode(chunk.value, { stream: true });
-          if (headText.includes('#EXTM3U')) break;
+          if (headText.includes('#EXTM3U') && bytes >= 512) break;
         }
         await reader.cancel().catch(() => {});
       }
 
       const lower = headText.trim().toLowerCase();
       if (lower.startsWith('<!doctype') || lower.startsWith('<html')) {
-        CacheService.set(cacheKey, { ok: false }, 5 * 60 * 1000);
-        return false;
+        const fail = { ok: false, directClientOk: false };
+        CacheService.set(cacheKey, fail, 5 * 60 * 1000);
+        return fail;
       }
 
       const ok =
         headText.includes('#EXTM3U') ||
         ct.includes('mpegurl') ||
         ct.includes('octet-stream');
-      CacheService.set(cacheKey, { ok }, ok ? this.probeTtlMs : 3 * 60 * 1000);
-      return ok;
+
+      let directClientOk =
+        ok &&
+        evaluateDirectClientEligibility({
+          url: finalUrl,
+          streamKind: 'hls',
+          sendReferer: false,
+          corsAllowed,
+        });
+
+      // Verify first variant/segment URL in manifest also allows CORS for direct client playback
+      if (ok && directClientOk) {
+        const firstChild = headText
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .find((l) => l && !l.startsWith('#'));
+        if (firstChild) {
+          try {
+            const childUrl = new URL(firstChild, finalUrl).toString();
+            const childRes = await fetch(childUrl, {
+              method: 'GET',
+              redirect: 'follow',
+              signal: controller.signal,
+              headers: {
+                'User-Agent': DESKTOP_UA,
+                Origin: PROBE_CLIENT_ORIGIN,
+                Range: 'bytes=0-1024',
+              },
+            });
+            await childRes.body?.cancel().catch(() => {});
+            const childCors = parseCorsAllowsArbitraryOrigin(
+              childRes.headers.get('access-control-allow-origin'),
+              PROBE_CLIENT_ORIGIN
+            );
+            if (!childRes.ok && childRes.status !== 206) {
+              directClientOk = false;
+            } else if (!childCors) {
+              directClientOk = false;
+            }
+          } catch {
+            directClientOk = false;
+          }
+        }
+      }
+
+      const result = { ok, directClientOk, finalUrl };
+      CacheService.set(cacheKey, result, ok ? this.probeTtlMs : 3 * 60 * 1000);
+      return result;
     } catch {
-      CacheService.set(cacheKey, { ok: false }, 2 * 60 * 1000);
-      return false;
+      const fail = { ok: false, directClientOk: false };
+      CacheService.set(cacheKey, fail, 2 * 60 * 1000);
+      return fail;
     } finally {
       clearTimeout(timer);
     }
@@ -333,14 +423,15 @@ class DirectChannelsServiceImpl {
     return verified;
   }
 
-  async resolveWorkingStreams(params: {
+  async resolveWorkingStreamCandidates(params: {
     id?: string;
     slug?: string;
     title?: string;
     rawUrl?: string;
-  }): Promise<string[]> {
+    bypassCache?: boolean;
+  }): Promise<Array<{ url: string; directClientOk: boolean }>> {
     const includeAdult = SystemSettingsService.getSettings().includeAdult;
-    const groups = await this.getChannelGroups(includeAdult);
+    const groups = await this.getChannelGroups(includeAdult, Boolean(params.bypassCache));
 
     const candidateUrls: string[] = [];
     const pushUrl = (u?: string) => {
@@ -377,9 +468,11 @@ class DirectChannelsServiceImpl {
         searchKeys.has(g.matchKey) ||
         g.matchKeys.some((k) => searchKeys.has(k));
       if (matches) {
-        const cached = this.verifiedMap.get(g.matchKey);
-        if (cached && cached.verifiedUrls.length > 0) {
-          for (const u of cached.verifiedUrls) pushUrl(u);
+        if (!params.bypassCache) {
+          const cached = this.verifiedMap.get(g.matchKey);
+          if (cached && cached.verifiedUrls.length > 0) {
+            for (const u of cached.verifiedUrls) pushUrl(u);
+          }
         }
         for (const c of g.candidates) pushUrl(c.url);
       }
@@ -387,15 +480,29 @@ class DirectChannelsServiceImpl {
 
     if (candidateUrls.length === 0) return [];
 
-    const working: string[] = [];
+    const working: Array<{ url: string; directClientOk: boolean }> = [];
     for (const u of candidateUrls.slice(0, 6)) {
-      const ok = await this.probeDirectHlsUrl(u, 3200);
-      if (ok) {
-        working.push(u);
+      const res = await this.probeDirectHlsWithCors(u, 3200, Boolean(params.bypassCache));
+      if (res.ok) {
+        working.push({
+          url: res.finalUrl || u,
+          directClientOk: res.directClientOk,
+        });
         if (working.length >= 3) break;
       }
     }
     return working;
+  }
+
+  async resolveWorkingStreams(params: {
+    id?: string;
+    slug?: string;
+    title?: string;
+    rawUrl?: string;
+    bypassCache?: boolean;
+  }): Promise<string[]> {
+    const candidates = await this.resolveWorkingStreamCandidates(params);
+    return candidates.map((c) => c.url);
   }
 
   matchEpgForDirectChannel(

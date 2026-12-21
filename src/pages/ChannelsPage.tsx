@@ -221,32 +221,57 @@ export function ChannelsPage() {
     };
   }, []);
 
-  const resolveAndPlay = useCallback(async (item: SelectedLiveItem, playerIdx = 0) => {
-    const targetUrl = item.playerUrls[playerIdx] || item.playerUrls[0] || '';
-    const updatedItem: SelectedLiveItem = { ...item, activePlayerIndex: playerIdx };
-    setSelectedItem(updatedItem);
-    setResolvingStream(true);
-    setStreamError(null);
-    setActiveResolution(null);
+  const resolveAndPlay = useCallback(
+    async (
+      item: SelectedLiveItem,
+      playerIdx = 0,
+      options?: { silent?: boolean; bypassCache?: boolean }
+    ): Promise<boolean> => {
+      const targetUrl = item.playerUrls[playerIdx] || item.playerUrls[0] || '';
+      const updatedItem: SelectedLiveItem = { ...item, activePlayerIndex: playerIdx };
+      const silent = Boolean(options?.silent);
+      setSelectedItem(updatedItem);
+      if (!silent) {
+        setResolvingStream(true);
+        setStreamError(null);
+        setActiveResolution(null);
+      }
 
-    try {
-      const qs = new URLSearchParams();
-      qs.set('id', item.id);
-      qs.set('kind', item.kind);
-      qs.set('title', item.title);
-      if (item.slug) qs.set('slug', item.slug);
-      if (targetUrl) qs.set('url', targetUrl);
+      try {
+        const qs = new URLSearchParams();
+        qs.set('id', item.id);
+        qs.set('kind', item.kind);
+        qs.set('title', item.title);
+        if (item.slug) qs.set('slug', item.slug);
+        if (targetUrl) qs.set('url', targetUrl);
+        if (options?.bypassCache) qs.set('refresh', '1');
 
-      const res = await apiRequest<LivePlayResolution>(`/api/live/resolve?${qs.toString()}`);
-      setActiveResolution(res);
-    } catch (err) {
-      setStreamError(
-        err instanceof Error ? err.message : 'Não foi possível carregar esta transmissão agora.'
-      );
-    } finally {
-      setResolvingStream(false);
-    }
-  }, []);
+        const res = await apiRequest<LivePlayResolution>(`/api/live/resolve?${qs.toString()}`);
+        if (
+          silent &&
+          (!res.streamUrl ||
+            (item.kind === 'channel' && res.streamKind !== 'hls' && res.streamKind !== 'video'))
+        ) {
+          return false;
+        }
+        setStreamError(null);
+        setActiveResolution(res);
+        return Boolean(res.streamUrl);
+      } catch (err) {
+        if (!silent) {
+          setStreamError(
+            err instanceof Error ? err.message : 'Não foi possível carregar esta transmissão agora.'
+          );
+        }
+        return false;
+      } finally {
+        if (!silent) {
+          setResolvingStream(false);
+        }
+      }
+    },
+    []
+  );
 
   const categoryButtons = useMemo(() => {
     const dynamic = Array.from(new Set(channels.map((c) => c.category).filter(Boolean)));
@@ -545,7 +570,7 @@ export function ChannelsPage() {
             ) : activeResolution ? (
               activeResolution.streamKind === 'hls' || activeResolution.streamKind === 'video' ? (
                 <WatchaPlayer
-                  key={`${activeResolution.id}:${activeResolution.streamUrl}`}
+                  key={selectedItem.id}
                   streamUrl={activeResolution.streamUrl}
                   streamKind={activeResolution.streamKind}
                   title={selectedItem.title}
@@ -560,12 +585,21 @@ export function ChannelsPage() {
                   allowTvCast={playerBranding.allowTvCast}
                   allowPipMode={playerBranding.allowPipMode}
                   allowTheaterMode={false}
-                  onStreamError={(msg) => {
+                  onRefreshStreams={async () => {
                     const nextIdx = selectedItem.activePlayerIndex + 1;
                     if (nextIdx < selectedItem.playerUrls.length) {
-                      void resolveAndPlay(selectedItem, nextIdx);
-                      return;
+                      const ok = await resolveAndPlay(selectedItem, nextIdx, {
+                        silent: true,
+                        bypassCache: true,
+                      });
+                      if (ok) return true;
                     }
+                    return resolveAndPlay(selectedItem, selectedItem.activePlayerIndex, {
+                      silent: true,
+                      bypassCache: true,
+                    });
+                  }}
+                  onStreamError={(msg) => {
                     setStreamError(msg);
                   }}
                 />

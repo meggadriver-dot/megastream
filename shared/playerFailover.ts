@@ -101,3 +101,61 @@ export function shouldAutoRetryMutedOnPlayError(err: unknown): boolean {
   }
   return false;
 }
+
+const PERMANENT_HTTP_ERROR_CODES = new Set([401, 403, 404, 410, 451]);
+const FAST_FAILOVER_NETWORK_DETAILS = new Set([
+  'manifestLoadError',
+  'manifestLoadTimeOut',
+  'levelLoadError',
+  'levelLoadTimeOut',
+  'fragLoadError',
+  'fragLoadTimeOut',
+  'audioTrackLoadError',
+  'audioTrackLoadTimeOut',
+]);
+
+export function shouldFailFastOnHlsError(params: {
+  fatal?: boolean;
+  errorType?: string;
+  errorDetails?: string;
+  httpStatus?: number;
+  activeStreamUrl?: string;
+}): boolean {
+  if (!params.fatal) return false;
+  if (typeof params.httpStatus === 'number' && PERMANENT_HTTP_ERROR_CODES.has(params.httpStatus)) {
+    return true;
+  }
+
+  const isExternalDirect = /^https?:\/\//i.test((params.activeStreamUrl || '').trim());
+  if (!isExternalDirect) {
+    return false;
+  }
+
+  const isCorsOrDropStatus = !params.httpStatus || params.httpStatus === 0;
+  if (
+    isCorsOrDropStatus &&
+    params.errorType === 'networkError' &&
+    (!params.errorDetails || FAST_FAILOVER_NETWORK_DETAILS.has(params.errorDetails))
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+export function canAttemptStreamRefresh(params: {
+  refreshAttempts: number;
+  lastRefreshAt: number;
+  now: number;
+  maxAttempts?: number;
+  cooldownMs?: number;
+}): boolean {
+  const maxAttempts = params.maxAttempts ?? 3;
+  const cooldownMs = params.cooldownMs ?? 3500;
+  if (params.refreshAttempts >= maxAttempts) return false;
+  if (params.lastRefreshAt > 0 && params.now - params.lastRefreshAt < cooldownMs) {
+    return false;
+  }
+  return true;
+}
+
