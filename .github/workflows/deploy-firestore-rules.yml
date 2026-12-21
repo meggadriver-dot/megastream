@@ -1,0 +1,50 @@
+name: Deploy Firestore Rules
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "firestore.rules"
+      - "firebase.json"
+      - ".firebaserc"
+      - ".github/workflows/deploy-firestore-rules.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: firebase-firestore-rules-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Firestore security rules
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud with GitHub OIDC
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+
+      - name: Validate Firebase configuration
+        run: |
+          test -s firebase.json
+          test -s .firebaserc
+          test -s firestore.rules
+          firebase --version
+
+      - name: Deploy Firestore rules
+        run: firebase deploy --only firestore:rules --project gen-lang-client-0094430568 --non-interactive
