@@ -25,8 +25,17 @@ export async function apiRequest<T>(
   });
 
   if (!res.ok) {
-    const errPayload = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(errPayload.error || `Erro na requisição (${res.status})`);
+    const errPayload = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      errorDescription?: string;
+      error_description?: string;
+    };
+    throw new Error(
+      errPayload.errorDescription ||
+        errPayload.error_description ||
+        errPayload.error ||
+        `Erro na requisição (${res.status})`
+    );
   }
 
   return (await res.json()) as T;

@@ -437,21 +437,44 @@ var EXTENDED_LANG_META = {
   tr: { label: "Turco", shortTag: "TR", langCode: "tr" },
   tur: { label: "Turco", shortTag: "TR", langCode: "tr" }
 };
+function normalizeMediaLanguage(lang) {
+  const raw = (lang || "").trim().toLowerCase().replace(/_/g, "-");
+  if (!raw) return "";
+  if (raw === "auto" || raw === "sub" || raw === "pt-sub" || raw === "legendado" || raw === "leg" || raw.endsWith("-sub")) {
+    return "auto";
+  }
+  const base = raw.split("-")[0];
+  if (base === "pt" || base === "pob" || base === "por" || base === "dub" || base === "dublado" || base === "portuguese") {
+    return "pt";
+  }
+  if (base === "en" || base === "eng" || base === "original" || base === "english") {
+    return "en";
+  }
+  if (base === "es" || base === "spa" || base === "espanhol" || base === "spanish") {
+    return "es";
+  }
+  const extended = EXTENDED_LANG_META[raw] || EXTENDED_LANG_META[base];
+  if (extended) {
+    return extended.langCode;
+  }
+  return base;
+}
 function getCustomSourceLangMeta(lang) {
-  const normalized = (lang || "").trim().toLowerCase();
+  const normalized = (lang || "").trim().toLowerCase().replace(/_/g, "-");
   if (normalized === "sub" || normalized === "pt-sub" || normalized === "legendado") {
     return CUSTOM_SOURCE_LANG_OPTIONS[1];
   }
-  if (normalized === "pt" || normalized === "pt-br" || normalized === "dublado" || normalized === "portuguese") {
+  const canonical = normalizeMediaLanguage(normalized);
+  if (canonical === "pt") {
     return CUSTOM_SOURCE_LANG_OPTIONS[0];
   }
-  if (normalized === "en" || normalized === "en-us" || normalized === "original" || normalized === "english") {
+  if (canonical === "en") {
     return CUSTOM_SOURCE_LANG_OPTIONS[2];
   }
-  if (normalized === "es" || normalized === "es-es" || normalized === "espanhol" || normalized === "spanish") {
+  if (canonical === "es") {
     return CUSTOM_SOURCE_LANG_OPTIONS[3];
   }
-  const extended = EXTENDED_LANG_META[normalized];
+  const extended = EXTENDED_LANG_META[canonical] || EXTENDED_LANG_META[normalized];
   if (extended) {
     return {
       value: "auto",
@@ -483,11 +506,7 @@ function formatSourceLanguageOptionLabel(sourceName, lang) {
 }
 function consolidateAudioOptionsByLanguage(options) {
   if (!Array.isArray(options) || options.length === 0) return [];
-  const hasDirectStream = options.some(
-    (opt) => opt.streamKind === "hls" || opt.streamKind === "video"
-  );
-  const filtered = hasDirectStream ? options.filter((opt) => opt.streamKind === "hls" || opt.streamKind === "video") : options;
-  const ordered = [...filtered].sort((a, b) => {
+  const ordered = [...options].sort((a, b) => {
     const rankOpt = (opt) => {
       if (opt.streamKind === "iframe") return 4;
       const isDirect = /^https?:\/\//i.test((opt.streamUrl || "").trim());
@@ -501,8 +520,8 @@ function consolidateAudioOptionsByLanguage(options) {
   for (const opt of ordered) {
     const meta = getCustomSourceLangMeta(opt.lang);
     const hasSpecificLang = meta.langCode !== "auto";
-    const isUnknownAuto = !hasSpecificLang && (!opt.languageLabel || opt.languageLabel === "Autom\xE1tico");
-    const cleanLanguageLabel = isUnknownAuto ? "\xC1udio Original" : hasSpecificLang ? meta.label : opt.languageLabel;
+    const isUnknownAuto = !hasSpecificLang && (!opt.languageLabel || opt.languageLabel === "Autom\xE1tico" || opt.languageLabel === "auto");
+    const cleanLanguageLabel = isUnknownAuto ? "Idioma n\xE3o informado" : hasSpecificLang ? meta.label : opt.languageLabel;
     const groupKey = hasSpecificLang ? meta.langCode : "auto";
     const canonicalLang = hasSpecificLang ? meta.langCode : "auto";
     const existing = grouped.get(groupKey);
@@ -14214,9 +14233,27 @@ function toPublicSession(s) {
     lastUsedAt: s.lastUsedAt
   };
 }
+function deriveStableKey(source) {
+  return crypto3.createHmac("sha256", source).update("megastream:oauth-signing:v1").digest("hex");
+}
 function getSigningSecret() {
-  const raw = process.env.OAUTH_SIGNING_SECRET?.trim() ?? "";
-  return raw.length >= 24 ? raw : null;
+  const explicit = process.env.OAUTH_SIGNING_SECRET?.trim() ?? "";
+  if (explicit.length >= 24) {
+    return explicit;
+  }
+  const serverSecrets = [
+    process.env.TMDB_ACCESS_TOKEN,
+    process.env.GEMINI_API_KEY,
+    process.env.STREAMBETTER_SECRET_KEY,
+    process.env.MCP_ACCESS_TOKEN
+  ];
+  for (const candidate of serverSecrets) {
+    const trimmed = candidate?.trim() ?? "";
+    if (trimmed.length >= 24) {
+      return deriveStableKey(trimmed);
+    }
+  }
+  return null;
 }
 function signCompactToken(prefix, payload, secret) {
   const encoded = Buffer.from(JSON.stringify(payload), "utf-8").toString("base64url");
@@ -14577,10 +14614,11 @@ var OAuthMcpServiceImpl = class {
     const clientId = typeof params.client_id === "string" ? params.client_id.trim() : "";
     const client = this.getStoredClient(clientId);
     if (!client) {
+      const hasSigningKey = Boolean(getSigningSecret());
       return {
         ok: false,
         error: "invalid_client",
-        errorDescription: "Cliente OAuth n\xE3o encontrado. Verifique se o registro din\xE2mico est\xE1 habilitado ou cadastre o cliente no painel."
+        errorDescription: clientId.startsWith("ms_cid_") && !hasSigningKey ? "Cliente OAuth n\xE3o encontrado nesta inst\xE2ncia serverless. Configure OAUTH_SIGNING_SECRET (32+ caracteres) na Vercel e reconecte o aplicativo." : clientId.startsWith("ms_cid_") ? "Este cliente OAuth foi registrado antes da ativa\xE7\xE3o da assinatura stateless. Remova e adicione novamente o conector no ChatGPT/Claude para registrar o cliente." : "Cliente OAuth n\xE3o encontrado. Remova e adicione novamente o conector no ChatGPT/Claude ou cadastre o cliente no painel."
       };
     }
     const rawRedirect = typeof params.redirect_uri === "string" ? params.redirect_uri.trim() : "";

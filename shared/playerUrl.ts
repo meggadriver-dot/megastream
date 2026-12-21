@@ -205,21 +205,59 @@ const EXTENDED_LANG_META: Record<string, { label: string; shortTag: string; lang
   tur: { label: 'Turco', shortTag: 'TR', langCode: 'tr' },
 };
 
+export function normalizeMediaLanguage(lang?: string | null): string {
+  const raw = (lang || '').trim().toLowerCase().replace(/_/g, '-');
+  if (!raw) return '';
+  if (
+    raw === 'auto' ||
+    raw === 'sub' ||
+    raw === 'pt-sub' ||
+    raw === 'legendado' ||
+    raw === 'leg' ||
+    raw.endsWith('-sub')
+  ) {
+    return 'auto';
+  }
+  const base = raw.split('-')[0];
+  if (
+    base === 'pt' ||
+    base === 'pob' ||
+    base === 'por' ||
+    base === 'dub' ||
+    base === 'dublado' ||
+    base === 'portuguese'
+  ) {
+    return 'pt';
+  }
+  if (base === 'en' || base === 'eng' || base === 'original' || base === 'english') {
+    return 'en';
+  }
+  if (base === 'es' || base === 'spa' || base === 'espanhol' || base === 'spanish') {
+    return 'es';
+  }
+  const extended = EXTENDED_LANG_META[raw] || EXTENDED_LANG_META[base];
+  if (extended) {
+    return extended.langCode;
+  }
+  return base;
+}
+
 export function getCustomSourceLangMeta(lang?: string | null): CustomSourceLangMeta {
-  const normalized = (lang || '').trim().toLowerCase();
+  const normalized = (lang || '').trim().toLowerCase().replace(/_/g, '-');
   if (normalized === 'sub' || normalized === 'pt-sub' || normalized === 'legendado') {
     return CUSTOM_SOURCE_LANG_OPTIONS[1];
   }
-  if (normalized === 'pt' || normalized === 'pt-br' || normalized === 'dublado' || normalized === 'portuguese') {
+  const canonical = normalizeMediaLanguage(normalized);
+  if (canonical === 'pt') {
     return CUSTOM_SOURCE_LANG_OPTIONS[0];
   }
-  if (normalized === 'en' || normalized === 'en-us' || normalized === 'original' || normalized === 'english') {
+  if (canonical === 'en') {
     return CUSTOM_SOURCE_LANG_OPTIONS[2];
   }
-  if (normalized === 'es' || normalized === 'es-es' || normalized === 'espanhol' || normalized === 'spanish') {
+  if (canonical === 'es') {
     return CUSTOM_SOURCE_LANG_OPTIONS[3];
   }
-  const extended = EXTENDED_LANG_META[normalized];
+  const extended = EXTENDED_LANG_META[canonical] || EXTENDED_LANG_META[normalized];
   if (extended) {
     return {
       value: 'auto',
@@ -270,15 +308,8 @@ export function consolidateAudioOptionsByLanguage(
 ): PlayerAudioOption[] {
   if (!Array.isArray(options) || options.length === 0) return [];
 
-  const hasDirectStream = options.some(
-    (opt) => opt.streamKind === 'hls' || opt.streamKind === 'video'
-  );
-  const filtered = hasDirectStream
-    ? options.filter((opt) => opt.streamKind === 'hls' || opt.streamKind === 'video')
-    : options;
-
   // Prefer direct HLS/MP4 (and direct server URLs over /api/ proxy) before iframe within the same priority tier
-  const ordered = [...filtered].sort((a, b) => {
+  const ordered = [...options].sort((a, b) => {
     const rankOpt = (opt: PlayerAudioOption): number => {
       if (opt.streamKind === 'iframe') return 4;
       const isDirect = /^https?:\/\//i.test((opt.streamUrl || '').trim());
@@ -296,9 +327,9 @@ export function consolidateAudioOptionsByLanguage(
     const hasSpecificLang = meta.langCode !== 'auto';
     const isUnknownAuto =
       !hasSpecificLang &&
-      (!opt.languageLabel || opt.languageLabel === 'Automático');
+      (!opt.languageLabel || opt.languageLabel === 'Automático' || opt.languageLabel === 'auto');
     const cleanLanguageLabel = isUnknownAuto
-      ? 'Áudio Original'
+      ? 'Idioma não informado'
       : hasSpecificLang
         ? meta.label
         : opt.languageLabel!;

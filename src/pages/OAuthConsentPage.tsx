@@ -233,7 +233,11 @@ export function OAuthConsentPage() {
               Autorização OAuth 2.1 — MCP
             </p>
             <h1 className="font-display text-lg font-bold text-white">
-              {info ? `Autorizar ${info.client.clientName}?` : 'Validando solicitação...'}
+              {info
+                ? `Autorizar ${info.client.clientName}?`
+                : error && !validating
+                  ? 'Não foi possível validar'
+                  : 'Validando solicitação...'}
             </h1>
             <p className="text-xs text-slate-400">
               Conectado como <span className="text-slate-200">{firebaseUser.email}</span>

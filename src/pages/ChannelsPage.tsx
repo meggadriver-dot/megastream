@@ -580,7 +580,6 @@ export function ChannelsPage() {
                   audioOptions={activeResolution.audioOptions}
                   subtitles={activeResolution.subtitles}
                   preferredLang={playerBranding.preferredLang}
-                  locale={locale}
                   defaultAspectMode={playerBranding.defaultAspectMode}
                   allowTvCast={playerBranding.allowTvCast}
                   allowPipMode={playerBranding.allowPipMode}

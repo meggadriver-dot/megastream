@@ -615,10 +615,6 @@ export function PlayerPage() {
                     audioOptions={embedData.audioOptions}
                     subtitles={embedData.subtitles}
                     preferredLang={effectiveBranding.preferredLang}
-                    locale={locale}
-                    preferredAudioLanguage={activeProfile?.preferredAudioLanguage || 'pt'}
-                    preferredSubtitleLanguage={activeProfile?.preferredSubtitleLanguage || 'pt'}
-                    originalLanguage={detail?.originalLanguage}
                     defaultAspectMode={effectiveBranding.defaultAspectMode}
                     autoEnableSubtitles={effectiveBranding.autoEnableSubtitles}
                     defaultSubtitleSize={effectiveBranding.defaultSubtitleSize}

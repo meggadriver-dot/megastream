@@ -126,9 +126,35 @@ function toPublicSession(s: StoredOAuthTokenSession): OAuthTokenSessionPublic {
   };
 }
 
+function deriveStableKey(source: string): string {
+  return crypto
+    .createHmac('sha256', source)
+    .update('megastream:oauth-signing:v1')
+    .digest('hex');
+}
+
 function getSigningSecret(): string | null {
-  const raw = process.env.OAUTH_SIGNING_SECRET?.trim() ?? '';
-  return raw.length >= 24 ? raw : null;
+  const explicit = process.env.OAUTH_SIGNING_SECRET?.trim() ?? '';
+  if (explicit.length >= 24) {
+    return explicit;
+  }
+
+  // Fallback for multi-container serverless deployments (e.g., Vercel) where /tmp and memory
+  // are not shared: derive a domain-separated HMAC key from an existing server-only secret.
+  // Never uses hardcoded values, VITE_* variables, or public client config.
+  const serverSecrets = [
+    process.env.TMDB_ACCESS_TOKEN,
+    process.env.GEMINI_API_KEY,
+    process.env.STREAMBETTER_SECRET_KEY,
+    process.env.MCP_ACCESS_TOKEN,
+  ];
+  for (const candidate of serverSecrets) {
+    const trimmed = candidate?.trim() ?? '';
+    if (trimmed.length >= 24) {
+      return deriveStableKey(trimmed);
+    }
+  }
+  return null;
 }
 
 function signCompactToken(prefix: string, payload: Record<string, unknown>, secret: string): string {
@@ -575,10 +601,16 @@ class OAuthMcpServiceImpl {
     const clientId = typeof params.client_id === 'string' ? params.client_id.trim() : '';
     const client = this.getStoredClient(clientId);
     if (!client) {
+      const hasSigningKey = Boolean(getSigningSecret());
       return {
         ok: false,
         error: 'invalid_client',
-        errorDescription: 'Cliente OAuth não encontrado. Verifique se o registro dinâmico está habilitado ou cadastre o cliente no painel.',
+        errorDescription:
+          clientId.startsWith('ms_cid_') && !hasSigningKey
+            ? 'Cliente OAuth não encontrado nesta instância serverless. Configure OAUTH_SIGNING_SECRET (32+ caracteres) na Vercel e reconecte o aplicativo.'
+            : clientId.startsWith('ms_cid_')
+              ? 'Este cliente OAuth foi registrado antes da ativação da assinatura stateless. Remova e adicione novamente o conector no ChatGPT/Claude para registrar o cliente.'
+              : 'Cliente OAuth não encontrado. Remova e adicione novamente o conector no ChatGPT/Claude ou cadastre o cliente no painel.',
       };
     }
 
