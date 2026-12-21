@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { isTrackableNonPlayerRoute, PLAYER_LAST_ROUTE_KEY } from '../shared/playerNavigation';
 import { AppShell } from './components/AppShell';
+import { LoadingScreen } from './components/LoadingScreen';
 import { ProfileGateScreen } from './components/ProfileGateScreen';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { SiteConfigProvider } from './contexts/SiteConfigContext';
@@ -40,6 +41,11 @@ function AppRoutes() {
     }
   }, [location.pathname, location.search, showProfileGate]);
 
+  // Keep the branded splash visible until the initial authentication check finishes.
+  if (loading) {
+    return <LoadingScreen />;
+  }
+
   if (showProfileGate) {
     return <ProfileGateScreen />;
   }
@@ -49,9 +55,7 @@ function AppRoutes() {
       <Route
         path="/profiles"
         element={
-          loading ? (
-            <div className="min-h-screen bg-[#050814]" aria-busy="true" />
-          ) : firebaseUser ? (
+          firebaseUser ? (
             <ProfileGateScreen />
           ) : (
             <Navigate to="/login" replace />
