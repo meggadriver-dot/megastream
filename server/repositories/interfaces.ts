@@ -10,6 +10,7 @@ import type {
   IntegrationConnectionsConfig,
   LiveChannel,
   McpActivityLogEntry,
+  McpOAuthScope,
   MegaEmbedDomain,
   MegaEmbedPlayer,
   PlayerAspectMode,
@@ -27,7 +28,7 @@ import type {
   WatermarkPosition,
   WatermarkSize,
 } from '../../shared/types.ts';
-import { DEFAULT_CONNECTIONS_CONFIG } from '../../shared/integrationsUtils.ts';
+import { DEFAULT_CONNECTIONS_CONFIG, DEFAULT_OAUTH_CONFIG } from '../../shared/integrationsUtils.ts';
 
 export interface StoredPlayerSettings {
   sourceMode?: PlayerSourceMode;
@@ -74,6 +75,35 @@ export interface StoredAdminSecrets {
   updatedAt?: string;
 }
 
+export interface StoredOAuthClient {
+  clientId: string;
+  clientName: string;
+  redirectUris: string[];
+  grantTypes: string[];
+  tokenEndpointAuthMethod: 'none' | 'client_secret_post' | 'client_secret_basic';
+  clientSecretHash?: string;
+  clientSecretMask?: string;
+  source: 'dcr' | 'manual';
+  createdAt: string;
+  lastUsedAt?: string;
+}
+
+export interface StoredOAuthTokenSession {
+  id: string;
+  clientId: string;
+  clientName: string;
+  scopes: McpOAuthScope[];
+  authorizedByUid: string;
+  authorizedByEmail: string;
+  accessTokenHash: string;
+  accessTokenMask: string;
+  refreshTokenHash: string;
+  accessExpiresAt: string;
+  refreshExpiresAt: string;
+  createdAt: string;
+  lastUsedAt?: string;
+}
+
 export interface IRepositoryStore {
   getUsers(): UserProfile[];
   getUser(uid: string): UserProfile | null;
@@ -105,6 +135,13 @@ export interface IRepositoryStore {
   saveConnectionsConfig(config: IntegrationConnectionsConfig): IntegrationConnectionsConfig;
   addMcpActivity(entry: Omit<McpActivityLogEntry, 'id' | 'timestamp'>): McpActivityLogEntry;
   getMcpActivity(limit?: number): McpActivityLogEntry[];
+  getOAuthClients(): StoredOAuthClient[];
+  upsertOAuthClient(client: StoredOAuthClient): StoredOAuthClient;
+  deleteOAuthClient(clientId: string): boolean;
+  getOAuthTokens(): StoredOAuthTokenSession[];
+  upsertOAuthToken(session: StoredOAuthTokenSession): StoredOAuthTokenSession;
+  deleteOAuthToken(id: string): boolean;
+  deleteOAuthTokensByClient(clientId: string): number;
   getCustomCatalog(): CustomMediaItem[];
   upsertCustomMedia(item: CustomMediaItem): CustomMediaItem;
   deleteCustomMedia(id: string): boolean;
@@ -129,6 +166,8 @@ interface PersistedState {
   adminSecrets?: StoredAdminSecrets;
   connectionsConfig?: IntegrationConnectionsConfig;
   mcpActivity?: McpActivityLogEntry[];
+  oauthClients?: StoredOAuthClient[];
+  oauthTokens?: StoredOAuthTokenSession[];
   customCatalog?: Record<string, CustomMediaItem>;
   logs: SystemLogEntry[];
   totalPlaybacks: number;
@@ -351,10 +390,39 @@ class JsonRepositoryStore implements IRepositoryStore {
   }
 
   getConnectionsConfig(): IntegrationConnectionsConfig {
-    return this.state.connectionsConfig ?? {
-      mcp: { ...DEFAULT_CONNECTIONS_CONFIG.mcp },
-      ftp: { ...DEFAULT_CONNECTIONS_CONFIG.ftp },
-      updatedAt: DEFAULT_CONNECTIONS_CONFIG.updatedAt,
+    const stored = this.state.connectionsConfig;
+    if (!stored) {
+      return {
+        mcp: {
+          ...DEFAULT_CONNECTIONS_CONFIG.mcp,
+          oauth: {
+            ...DEFAULT_OAUTH_CONFIG,
+            allowedRedirectHosts: [...DEFAULT_OAUTH_CONFIG.allowedRedirectHosts],
+          },
+          allowedRoots: [...DEFAULT_CONNECTIONS_CONFIG.mcp.allowedRoots],
+        },
+        ftp: { ...DEFAULT_CONNECTIONS_CONFIG.ftp },
+        updatedAt: DEFAULT_CONNECTIONS_CONFIG.updatedAt,
+      };
+    }
+    return {
+      ...stored,
+      mcp: {
+        ...DEFAULT_CONNECTIONS_CONFIG.mcp,
+        ...stored.mcp,
+        authMode: stored.mcp?.authMode ?? 'both',
+        oauth: {
+          ...DEFAULT_OAUTH_CONFIG,
+          ...(stored.mcp?.oauth ?? {}),
+          allowedRedirectHosts: Array.isArray(stored.mcp?.oauth?.allowedRedirectHosts)
+            ? [...stored.mcp.oauth.allowedRedirectHosts]
+            : [...DEFAULT_OAUTH_CONFIG.allowedRedirectHosts],
+        },
+        allowedRoots: Array.isArray(stored.mcp?.allowedRoots)
+          ? [...stored.mcp.allowedRoots]
+          : [...DEFAULT_CONNECTIONS_CONFIG.mcp.allowedRoots],
+      },
+      ftp: { ...DEFAULT_CONNECTIONS_CONFIG.ftp, ...(stored.ftp ?? {}) },
     };
   }
 
@@ -377,6 +445,80 @@ class JsonRepositoryStore implements IRepositoryStore {
 
   getMcpActivity(limit = 40): McpActivityLogEntry[] {
     return (this.state.mcpActivity ?? []).slice(0, limit);
+  }
+
+  getOAuthClients(): StoredOAuthClient[] {
+    return [...(this.state.oauthClients ?? [])];
+  }
+
+  upsertOAuthClient(client: StoredOAuthClient): StoredOAuthClient {
+    const list = this.state.oauthClients ?? [];
+    const idx = list.findIndex((c) => c.clientId === client.clientId);
+    if (idx >= 0) {
+      const next = [...list];
+      next[idx] = client;
+      this.state.oauthClients = next;
+    } else {
+      this.state.oauthClients = [client, ...list].slice(0, 60);
+    }
+    this.save();
+    return client;
+  }
+
+  deleteOAuthClient(clientId: string): boolean {
+    const list = this.state.oauthClients ?? [];
+    const next = list.filter((c) => c.clientId !== clientId);
+    const removed = next.length !== list.length;
+    if (removed) {
+      this.state.oauthClients = next;
+      this.save();
+    }
+    return removed;
+  }
+
+  getOAuthTokens(): StoredOAuthTokenSession[] {
+    const now = Date.now();
+    const list = this.state.oauthTokens ?? [];
+    return list.filter((t) => {
+      const exp = Date.parse(t.refreshExpiresAt);
+      return Number.isFinite(exp) && exp > now;
+    });
+  }
+
+  upsertOAuthToken(session: StoredOAuthTokenSession): StoredOAuthTokenSession {
+    const list = this.getOAuthTokens();
+    const idx = list.findIndex((t) => t.id === session.id);
+    if (idx >= 0) {
+      const next = [...list];
+      next[idx] = session;
+      this.state.oauthTokens = next;
+    } else {
+      this.state.oauthTokens = [session, ...list].slice(0, 80);
+    }
+    this.save();
+    return session;
+  }
+
+  deleteOAuthToken(id: string): boolean {
+    const list = this.state.oauthTokens ?? [];
+    const next = list.filter((t) => t.id !== id);
+    const removed = next.length !== list.length;
+    if (removed) {
+      this.state.oauthTokens = next;
+      this.save();
+    }
+    return removed;
+  }
+
+  deleteOAuthTokensByClient(clientId: string): number {
+    const list = this.state.oauthTokens ?? [];
+    const next = list.filter((t) => t.clientId !== clientId);
+    const count = list.length - next.length;
+    if (count > 0) {
+      this.state.oauthTokens = next;
+      this.save();
+    }
+    return count;
   }
 
   getCustomCatalog(): CustomMediaItem[] {

@@ -4,11 +4,15 @@ import {
   buildMcpClientSnippets,
   isBlockedOutboundHost,
   isSensitiveWorkspacePath,
+  isValidOAuthRedirectUri,
   isWorkspacePathAllowed,
   maskTokenPreview,
+  normalizeOAuthScopes,
+  sanitizeAllowedRedirectHosts,
   sanitizeFtpConfig,
   sanitizeFtpHost,
   sanitizeMcpConfig,
+  sanitizeOAuthConfig,
   sanitizeRelativeWorkspacePath,
   sanitizeRemotePath,
 } from './integrationsUtils';
@@ -72,12 +76,24 @@ test('sanitizeFtpHost and sanitizeRemotePath normalize input safely', () => {
 test('sanitizeMcpConfig and sanitizeFtpConfig clamp limits and defaults', () => {
   const mcp = sanitizeMcpConfig({
     enabled: true,
+    authMode: 'oauth',
     allowedRoots: ['src', 'invalid', 'server'],
     maxFileSizeKb: 99999,
+    oauth: {
+      enabled: true,
+      allowDynamicRegistration: true,
+      requirePkce: true,
+      accessTokenTtlMinutes: 99999,
+      allowedRedirectHosts: ['chatgpt.com', 'https://CLAUDE.AI/callback'],
+      updatedAt: '',
+    },
   });
   assert.equal(mcp.enabled, true);
+  assert.equal(mcp.authMode, 'oauth');
   assert.deepEqual(mcp.allowedRoots, ['src', 'server']);
   assert.equal(mcp.maxFileSizeKb, 2048);
+  assert.equal(mcp.oauth.accessTokenTtlMinutes, 1440);
+  assert.deepEqual(mcp.oauth.allowedRedirectHosts, ['chatgpt.com', 'claude.ai']);
 
   const ftp = sanitizeFtpConfig({
     enabled: true,
@@ -89,6 +105,54 @@ test('sanitizeMcpConfig and sanitizeFtpConfig clamp limits and defaults', () => 
   assert.equal(ftp.port, 1);
   assert.equal(ftp.remotePath, '/app/web');
   assert.equal(ftp.protocol, 'ftps');
+});
+
+test('isValidOAuthRedirectUri allows trusted HTTPS AI clients and loopback only', () => {
+  assert.equal(isValidOAuthRedirectUri('https://chatgpt.com/connector_platform_oauth_redirect').valid, true);
+  assert.equal(isValidOAuthRedirectUri('https://claude.ai/api/mcp/auth_callback').valid, true);
+  assert.equal(isValidOAuthRedirectUri('http://127.0.0.1:6274/oauth/callback').valid, true);
+  assert.equal(isValidOAuthRedirectUri('http://localhost:3334/cb').valid, true);
+  assert.equal(isValidOAuthRedirectUri('http://chatgpt.com/callback').valid, false);
+  assert.equal(isValidOAuthRedirectUri('https://evil.example.com/steal').valid, false);
+  assert.equal(isValidOAuthRedirectUri('javascript:alert(1)').valid, false);
+  assert.equal(isValidOAuthRedirectUri('https://claude.ai/cb#frag').valid, false);
+  assert.equal(isValidOAuthRedirectUri('https://*.claude.ai/cb').valid, false);
+  assert.equal(isValidOAuthRedirectUri('https://custom.myai.app/cb', ['myai.app']).valid, true);
+});
+
+test('normalizeOAuthScopes enforces least privilege with server permissions', () => {
+  assert.deepEqual(
+    normalizeOAuthScopes('mcp:read mcp:write mcp:delete', {
+      allowFileRead: true,
+      allowFileWrite: false,
+      allowFileDelete: false,
+      allowDirectoryList: true,
+    }),
+    ['mcp:read']
+  );
+  assert.deepEqual(
+    normalizeOAuthScopes('mcp:read mcp:write', {
+      allowFileRead: true,
+      allowFileWrite: true,
+      allowFileDelete: false,
+      allowDirectoryList: true,
+    }),
+    ['mcp:read', 'mcp:write']
+  );
+  assert.deepEqual(
+    normalizeOAuthScopes('', {
+      allowFileRead: true,
+      allowFileWrite: true,
+      allowFileDelete: false,
+      allowDirectoryList: true,
+    }),
+    ['mcp:read', 'mcp:write']
+  );
+  assert.deepEqual(sanitizeAllowedRedirectHosts(['https://foo.bar/x', '*.baz.dev']), [
+    'foo.bar',
+    'baz.dev',
+  ]);
+  assert.equal(sanitizeOAuthConfig({ accessTokenTtlMinutes: 1 }).accessTokenTtlMinutes, 5);
 });
 
 test('buildMcpClientSnippets and maskTokenPreview format cleanly', () => {

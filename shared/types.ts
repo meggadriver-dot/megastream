@@ -636,8 +636,23 @@ export interface CustomMediaItem {
   updatedAt: string;
 }
 
+export type McpAuthMode = 'oauth' | 'bearer' | 'both';
+
+export type McpOAuthScope = 'mcp:read' | 'mcp:write' | 'mcp:delete';
+
+export interface McpOAuthConfig {
+  enabled: boolean;
+  allowDynamicRegistration: boolean;
+  requirePkce: boolean;
+  accessTokenTtlMinutes: number;
+  allowedRedirectHosts: string[];
+  updatedAt: string;
+}
+
 export interface McpServerConfig {
   enabled: boolean;
+  authMode: McpAuthMode;
+  oauth: McpOAuthConfig;
   allowFileRead: boolean;
   allowFileWrite: boolean;
   allowFileDelete: boolean;
@@ -685,10 +700,49 @@ export interface McpActivityLogEntry {
   timestamp: string;
 }
 
+export interface OAuthClientPublic {
+  clientId: string;
+  clientName: string;
+  redirectUris: string[];
+  grantTypes: string[];
+  tokenEndpointAuthMethod: 'none' | 'client_secret_post' | 'client_secret_basic';
+  hasClientSecret: boolean;
+  clientSecretMask?: string;
+  source: 'dcr' | 'manual';
+  createdAt: string;
+  lastUsedAt?: string;
+}
+
+export interface OAuthTokenSessionPublic {
+  id: string;
+  clientId: string;
+  clientName: string;
+  scopes: McpOAuthScope[];
+  authorizedByEmail: string;
+  accessTokenMask: string;
+  accessExpiresAt: string;
+  refreshExpiresAt: string;
+  createdAt: string;
+  lastUsedAt?: string;
+}
+
+export interface OAuthDiscoveryUrls {
+  issuer: string;
+  protectedResourceMetadataUrl: string;
+  authorizationServerMetadataUrl: string;
+  authorizationEndpoint: string;
+  tokenEndpoint: string;
+  registrationEndpoint: string;
+  revocationEndpoint: string;
+}
+
 export interface AdminConnectionsResponse {
   config: IntegrationConnectionsConfig;
   secretsStatus: IntegrationConnectionSecretsStatus;
   mcpEndpointUrl: string;
+  oauthUrls: OAuthDiscoveryUrls;
+  oauthClients: OAuthClientPublic[];
+  oauthSessions: OAuthTokenSessionPublic[];
   availableRoots: string[];
   recentActivity: McpActivityLogEntry[];
 }

@@ -15,6 +15,7 @@ import { FavoritesPage } from './pages/FavoritesPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { OAuthConsentPage } from './pages/OAuthConsentPage';
 import { PlansPage } from './pages/PlansPage';
 import { PlayerPage } from './pages/PlayerPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -58,6 +59,7 @@ function AppRoutes() {
         }
       />
       <Route path="/admin" element={<AdminPage />} />
+      <Route path="/oauth/authorize" element={<OAuthConsentPage />} />
       <Route
         path="/watch/:type/:tmdbId"
         element={

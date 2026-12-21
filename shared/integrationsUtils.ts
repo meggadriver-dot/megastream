@@ -2,10 +2,34 @@ import type {
   FtpConnectionConfig,
   FtpProtocol,
   IntegrationConnectionsConfig,
+  McpAuthMode,
+  McpOAuthConfig,
+  McpOAuthScope,
   McpServerConfig,
 } from './types.ts';
 
 export const AVAILABLE_MCP_ROOTS = ['src', 'shared', 'server', 'public'] as const;
+
+export const SUPPORTED_MCP_OAUTH_SCOPES: readonly McpOAuthScope[] = [
+  'mcp:read',
+  'mcp:write',
+  'mcp:delete',
+] as const;
+
+export const DEFAULT_OAUTH_REDIRECT_HOSTS: readonly string[] = [
+  'chatgpt.com',
+  'chat.openai.com',
+  'platform.openai.com',
+  'claude.ai',
+  'claude.com',
+  'console.anthropic.com',
+  'cursor.sh',
+  'cursor.com',
+  'vscode.dev',
+  'insiders.vscode.dev',
+  'localhost',
+  '127.0.0.1',
+] as const;
 
 export const ALLOWED_ROOT_CONFIG_FILES = [
   'index.html',
@@ -27,8 +51,19 @@ export const BLOCKED_DIR_SEGMENTS = new Set([
   'dist',
 ]);
 
+export const DEFAULT_OAUTH_CONFIG: McpOAuthConfig = {
+  enabled: true,
+  allowDynamicRegistration: true,
+  requirePkce: true,
+  accessTokenTtlMinutes: 60,
+  allowedRedirectHosts: [...DEFAULT_OAUTH_REDIRECT_HOSTS],
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
 export const DEFAULT_MCP_CONFIG: McpServerConfig = {
   enabled: false,
+  authMode: 'both',
+  oauth: { ...DEFAULT_OAUTH_CONFIG, allowedRedirectHosts: [...DEFAULT_OAUTH_REDIRECT_HOSTS] },
   allowFileRead: true,
   allowFileWrite: false,
   allowFileDelete: false,
@@ -278,13 +313,165 @@ export function isBlockedOutboundHost(hostOrIp: string): boolean {
   return false;
 }
 
+export function sanitizeAllowedRedirectHosts(
+  input: unknown,
+  fallback: readonly string[] = DEFAULT_OAUTH_REDIRECT_HOSTS
+): string[] {
+  if (!Array.isArray(input)) return [...fallback];
+  const cleaned: string[] = [];
+  for (const raw of input) {
+    if (typeof raw !== 'string') continue;
+    let host = raw.trim().toLowerCase();
+    host = host.replace(/^https?:\/\//i, '').split('/')[0] ?? '';
+    host = host.replace(/:\d+$/, '').trim();
+    if (!host) continue;
+    if (host.startsWith('*.')) host = host.slice(2);
+    if (!/^[a-z0-9.-]{1,253}$/.test(host)) continue;
+    if (host.startsWith('.') || host.endsWith('.') || host.includes('..')) continue;
+    if (!cleaned.includes(host)) cleaned.push(host);
+    if (cleaned.length >= 30) break;
+  }
+  return cleaned.length > 0 ? cleaned : [...fallback];
+}
+
+export function isHostInRedirectAllowlist(hostname: string, allowlist: readonly string[]): boolean {
+  const host = hostname.trim().toLowerCase();
+  if (!host) return false;
+  for (const rawAllowed of allowlist) {
+    const allowed = rawAllowed.trim().toLowerCase();
+    if (!allowed) continue;
+    if (host === allowed) return true;
+    // Allow subdomains for non-loopback domains (e.g., api.claude.ai matches claude.ai)
+    if (allowed !== 'localhost' && allowed !== '127.0.0.1' && host.endsWith(`.${allowed}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isValidOAuthRedirectUri(
+  rawUri: unknown,
+  allowedHosts: readonly string[] = DEFAULT_OAUTH_REDIRECT_HOSTS
+): { valid: boolean; normalized?: string; hostname?: string; reason?: string } {
+  if (typeof rawUri !== 'string') {
+    return { valid: false, reason: 'URI de redirecionamento ausente.' };
+  }
+  const trimmed = rawUri.trim();
+  if (!trimmed || trimmed.length > 600 || trimmed.includes('#') || trimmed.includes('*')) {
+    return { valid: false, reason: 'URI de redirecionamento inválida (fragmentos ou curingas não são permitidos).' };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { valid: false, reason: 'Formato de URI de redirecionamento inválido.' };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
+    return { valid: false, reason: 'A URI de redirecionamento deve usar HTTPS (ou HTTP apenas em localhost/127.0.0.1).' };
+  }
+  if (parsed.username || parsed.password) {
+    return { valid: false, reason: 'Credenciais embutidas na URI não são permitidas.' };
+  }
+
+  const hostCheck = host === '[::1]' ? '127.0.0.1' : host;
+  if (!isHostInRedirectAllowlist(hostCheck, allowedHosts)) {
+    return {
+      valid: false,
+      reason: `Domínio de redirecionamento "${host}" não está na lista permitida (allowedRedirectHosts).`,
+    };
+  }
+
+  return { valid: true, normalized: parsed.toString(), hostname: host };
+}
+
+export function normalizeOAuthScopes(
+  rawScope: unknown,
+  mcpCfg?: Pick<McpServerConfig, 'allowFileRead' | 'allowFileWrite' | 'allowFileDelete' | 'allowDirectoryList'>
+): McpOAuthScope[] {
+  const parts: string[] = [];
+  if (Array.isArray(rawScope)) {
+    for (const item of rawScope) {
+      if (typeof item === 'string') parts.push(item.trim().toLowerCase());
+    }
+  } else if (typeof rawScope === 'string') {
+    for (const item of rawScope.split(/[\s,]+/)) {
+      if (item.trim()) parts.push(item.trim().toLowerCase());
+    }
+  }
+
+  const requested = new Set<McpOAuthScope>();
+  for (const p of parts) {
+    if (p === 'mcp:read' || p === 'read') requested.add('mcp:read');
+    if (p === 'mcp:write' || p === 'write') requested.add('mcp:write');
+    if (p === 'mcp:delete' || p === 'delete') requested.add('mcp:delete');
+    if (p === 'mcp:*' || p === 'all') {
+      requested.add('mcp:read');
+      requested.add('mcp:write');
+      requested.add('mcp:delete');
+    }
+  }
+
+  // If client did not request explicit scopes, grant least-privilege active scopes based on server toggles
+  if (requested.size === 0) {
+    requested.add('mcp:read');
+    if (mcpCfg?.allowFileWrite) requested.add('mcp:write');
+    if (mcpCfg?.allowFileDelete) requested.add('mcp:delete');
+  }
+
+  // Intersect with server-level enabled capabilities
+  const allowed: McpOAuthScope[] = [];
+  if (requested.has('mcp:read')) {
+    allowed.push('mcp:read');
+  }
+  if (requested.has('mcp:write') && (!mcpCfg || mcpCfg.allowFileWrite)) {
+    allowed.push('mcp:write');
+  }
+  if (requested.has('mcp:delete') && (!mcpCfg || mcpCfg.allowFileDelete)) {
+    allowed.push('mcp:delete');
+  }
+  return allowed.length > 0 ? allowed : ['mcp:read'];
+}
+
+export function sanitizeOAuthConfig(
+  input: Partial<McpOAuthConfig> | undefined,
+  current: McpOAuthConfig = DEFAULT_OAUTH_CONFIG
+): McpOAuthConfig {
+  const src = input ?? {};
+  return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : current.enabled,
+    allowDynamicRegistration:
+      typeof src.allowDynamicRegistration === 'boolean'
+        ? src.allowDynamicRegistration
+        : current.allowDynamicRegistration,
+    requirePkce: typeof src.requirePkce === 'boolean' ? src.requirePkce : current.requirePkce,
+    accessTokenTtlMinutes:
+      src.accessTokenTtlMinutes !== undefined
+        ? clampIntLocal(src.accessTokenTtlMinutes, 5, 1440, current.accessTokenTtlMinutes)
+        : current.accessTokenTtlMinutes,
+    allowedRedirectHosts:
+      src.allowedRedirectHosts !== undefined
+        ? sanitizeAllowedRedirectHosts(src.allowedRedirectHosts, current.allowedRedirectHosts)
+        : [...current.allowedRedirectHosts],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export function sanitizeMcpConfig(
   input: Partial<McpServerConfig> | undefined,
   current: McpServerConfig = DEFAULT_MCP_CONFIG
 ): McpServerConfig {
   const src = input ?? {};
+  const authMode: McpAuthMode =
+    src.authMode === 'oauth' || src.authMode === 'bearer' || src.authMode === 'both'
+      ? src.authMode
+      : current.authMode ?? 'both';
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : current.enabled,
+    authMode,
+    oauth: sanitizeOAuthConfig(src.oauth, current.oauth ?? DEFAULT_OAUTH_CONFIG),
     allowFileRead:
       typeof src.allowFileRead === 'boolean' ? src.allowFileRead : current.allowFileRead,
     allowFileWrite:

@@ -26,10 +26,12 @@ import type {
   FtpRemoteEntry,
   IntegrationConnectionSecretsStatus,
   IntegrationConnectionsConfig,
+  McpOAuthScope,
   McpServerConfig,
 } from '../../shared/types.ts';
 import { repositoryStore, type StoredAdminSecrets } from '../repositories/interfaces.ts';
 import { FirestoreRestService } from './FirestoreRestService.ts';
+import { OAuthMcpService } from './OAuthMcpService.ts';
 
 const WORKSPACE_ROOT = path.resolve(process.cwd());
 const MCP_PROTOCOL_VERSION = '2025-03-26';
@@ -188,6 +190,9 @@ class ConnectionsServiceImpl {
       config: this.getConfig(),
       secretsStatus: this.getSecretsStatus(),
       mcpEndpointUrl: this.buildEndpointUrl(reqHost, proto),
+      oauthUrls: OAuthMcpService.buildDiscoveryUrls(reqHost, proto),
+      oauthClients: OAuthMcpService.listPublicClients(),
+      oauthSessions: OAuthMcpService.listPublicTokenSessions(),
       availableRoots: [...AVAILABLE_MCP_ROOTS],
       recentActivity: repositoryStore.getMcpActivity(35),
     };
@@ -309,6 +314,46 @@ class ConnectionsServiceImpl {
     return this.getSecretsStatus();
   }
 
+  verifyMcpRequest(
+    authHeader?: string,
+    customHeader?: string
+  ):
+    | { ok: true; method: 'oauth' | 'bearer'; scopes?: McpOAuthScope[]; clientName?: string }
+    | { ok: false; reason: string } {
+    const mcpCfg = this.getConfig().mcp;
+    const rawHeader =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : typeof customHeader === 'string'
+          ? customHeader.trim()
+          : '';
+    if (!rawHeader || rawHeader.length < 12) {
+      return { ok: false, reason: 'Token de autenticação ausente.' };
+    }
+
+    const allowOAuth = (mcpCfg.authMode === 'oauth' || mcpCfg.authMode === 'both') && mcpCfg.oauth.enabled;
+    const allowBearer = mcpCfg.authMode === 'bearer' || mcpCfg.authMode === 'both';
+
+    if (allowOAuth && rawHeader.startsWith('ms_oa_')) {
+      const oauth = OAuthMcpService.verifyOAuthAccessToken(rawHeader);
+      if (oauth) {
+        return {
+          ok: true,
+          method: 'oauth',
+          scopes: oauth.scopes,
+          clientName: oauth.clientName,
+        };
+      }
+      return { ok: false, reason: 'Token OAuth inválido ou expirado.' };
+    }
+
+    if (allowBearer && this.verifyMcpAuthHeader(authHeader, customHeader)) {
+      return { ok: true, method: 'bearer' };
+    }
+
+    return { ok: false, reason: 'Credencial MCP inválida para o modo de autenticação configurado.' };
+  }
+
   verifyMcpAuthHeader(authHeader?: string, customHeader?: string): boolean {
     const rawHeader =
       typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
@@ -390,7 +435,12 @@ class ConnectionsServiceImpl {
     return { ok: true, absPath, relPath: check.normalizedPath };
   }
 
-  private getMcpTools(mcpCfg: McpServerConfig): McpToolDefinition[] {
+  private hasScope(scopes: McpOAuthScope[] | undefined, required: McpOAuthScope): boolean {
+    if (!scopes) return true; // Static admin Bearer token inherits server-level toggles
+    return scopes.includes(required);
+  }
+
+  private getMcpTools(mcpCfg: McpServerConfig, scopes?: McpOAuthScope[]): McpToolDefinition[] {
     const tools: McpToolDefinition[] = [
       {
         name: 'project_info',
@@ -402,7 +452,7 @@ class ConnectionsServiceImpl {
       },
     ];
 
-    if (mcpCfg.allowDirectoryList) {
+    if (mcpCfg.allowDirectoryList && this.hasScope(scopes, 'mcp:read')) {
       tools.push({
         name: 'list_files',
         description: 'Lista arquivos e pastas permitidos do projeto.',
@@ -422,7 +472,7 @@ class ConnectionsServiceImpl {
       });
     }
 
-    if (mcpCfg.allowFileRead) {
+    if (mcpCfg.allowFileRead && this.hasScope(scopes, 'mcp:read')) {
       tools.push(
         {
           name: 'read_file',
@@ -451,7 +501,7 @@ class ConnectionsServiceImpl {
       );
     }
 
-    if (mcpCfg.allowFileWrite) {
+    if (mcpCfg.allowFileWrite && this.hasScope(scopes, 'mcp:write')) {
       tools.push(
         {
           name: 'write_file',
@@ -481,7 +531,7 @@ class ConnectionsServiceImpl {
       );
     }
 
-    if (mcpCfg.allowFileDelete) {
+    if (mcpCfg.allowFileDelete && this.hasScope(scopes, 'mcp:delete')) {
       tools.push({
         name: 'delete_file',
         description: 'Remove um arquivo (não pastas) dentro das raízes permitidas.',
@@ -587,7 +637,8 @@ class ConnectionsServiceImpl {
   private async executeMcpTool(
     toolName: string,
     args: Record<string, unknown>,
-    mcpCfg: McpServerConfig
+    mcpCfg: McpServerConfig,
+    scopes?: McpOAuthScope[]
   ): Promise<{ content: Array<{ type: 'text'; text: string }>; isError?: boolean }> {
     const maxBytes = mcpCfg.maxFileSizeKb * 1024;
 
@@ -607,10 +658,10 @@ class ConnectionsServiceImpl {
                 protocolVersion: MCP_PROTOCOL_VERSION,
                 allowedRoots: mcpCfg.allowedRoots,
                 permissions: {
-                  read: mcpCfg.allowFileRead,
-                  list: mcpCfg.allowDirectoryList,
-                  write: mcpCfg.allowFileWrite,
-                  delete: mcpCfg.allowFileDelete,
+                  read: mcpCfg.allowFileRead && this.hasScope(scopes, 'mcp:read'),
+                  list: mcpCfg.allowDirectoryList && this.hasScope(scopes, 'mcp:read'),
+                  write: mcpCfg.allowFileWrite && this.hasScope(scopes, 'mcp:write'),
+                  delete: mcpCfg.allowFileDelete && this.hasScope(scopes, 'mcp:delete'),
                 },
                 maxFileSizeKb: mcpCfg.maxFileSizeKb,
               },
@@ -623,11 +674,11 @@ class ConnectionsServiceImpl {
     }
 
     if (toolName === 'list_files') {
-      if (!mcpCfg.allowDirectoryList) {
+      if (!mcpCfg.allowDirectoryList || !this.hasScope(scopes, 'mcp:read')) {
         repositoryStore.addMcpActivity({
           tool: 'list_files',
           status: 'denied',
-          message: 'Listagem desabilitada nas configurações.',
+          message: 'Listagem desabilitada nas configurações ou escopo OAuth insuficiente.',
         });
         return { isError: true, content: [{ type: 'text', text: 'Listagem de arquivos desabilitada.' }] };
       }
@@ -644,12 +695,12 @@ class ConnectionsServiceImpl {
     }
 
     if (toolName === 'read_file') {
-      if (!mcpCfg.allowFileRead) {
+      if (!mcpCfg.allowFileRead || !this.hasScope(scopes, 'mcp:read')) {
         repositoryStore.addMcpActivity({
           tool: 'read_file',
           targetPath: String(args.path || ''),
           status: 'denied',
-          message: 'Leitura desabilitada nas configurações.',
+          message: 'Leitura desabilitada nas configurações ou escopo OAuth insuficiente.',
         });
         return { isError: true, content: [{ type: 'text', text: 'Leitura de arquivos desabilitada.' }] };
       }
@@ -689,7 +740,7 @@ class ConnectionsServiceImpl {
     }
 
     if (toolName === 'search_code') {
-      if (!mcpCfg.allowFileRead) {
+      if (!mcpCfg.allowFileRead || !this.hasScope(scopes, 'mcp:read')) {
         return { isError: true, content: [{ type: 'text', text: 'Leitura de arquivos desabilitada.' }] };
       }
       const query = typeof args.query === 'string' ? args.query.trim() : '';
@@ -735,12 +786,12 @@ class ConnectionsServiceImpl {
     }
 
     if (toolName === 'write_file') {
-      if (!mcpCfg.allowFileWrite) {
+      if (!mcpCfg.allowFileWrite || !this.hasScope(scopes, 'mcp:write')) {
         repositoryStore.addMcpActivity({
           tool: 'write_file',
           targetPath: String(args.path || ''),
           status: 'denied',
-          message: 'Escrita desabilitada nas configurações.',
+          message: 'Escrita desabilitada nas configurações ou escopo OAuth insuficiente.',
         });
         return { isError: true, content: [{ type: 'text', text: 'Escrita de arquivos desabilitada no painel.' }] };
       }
@@ -783,12 +834,12 @@ class ConnectionsServiceImpl {
     }
 
     if (toolName === 'patch_file') {
-      if (!mcpCfg.allowFileWrite) {
+      if (!mcpCfg.allowFileWrite || !this.hasScope(scopes, 'mcp:write')) {
         repositoryStore.addMcpActivity({
           tool: 'patch_file',
           targetPath: String(args.path || ''),
           status: 'denied',
-          message: 'Edição desabilitada nas configurações.',
+          message: 'Edição desabilitada nas configurações ou escopo OAuth insuficiente.',
         });
         return { isError: true, content: [{ type: 'text', text: 'Edição de arquivos desabilitada no painel.' }] };
       }
@@ -839,12 +890,12 @@ class ConnectionsServiceImpl {
     }
 
     if (toolName === 'delete_file') {
-      if (!mcpCfg.allowFileDelete) {
+      if (!mcpCfg.allowFileDelete || !this.hasScope(scopes, 'mcp:delete')) {
         repositoryStore.addMcpActivity({
           tool: 'delete_file',
           targetPath: String(args.path || ''),
           status: 'denied',
-          message: 'Exclusão desabilitada nas configurações.',
+          message: 'Exclusão desabilitada nas configurações ou escopo OAuth insuficiente.',
         });
         return { isError: true, content: [{ type: 'text', text: 'Exclusão de arquivos desabilitada no painel.' }] };
       }
@@ -880,7 +931,10 @@ class ConnectionsServiceImpl {
     return { isError: true, content: [{ type: 'text', text: `Ferramenta desconhecida: ${toolName}` }] };
   }
 
-  async handleMcpJsonRpc(body: unknown): Promise<{ status: number; payload: unknown | null }> {
+  async handleMcpJsonRpc(
+    body: unknown,
+    authContext?: { method: 'oauth' | 'bearer'; scopes?: McpOAuthScope[]; clientName?: string }
+  ): Promise<{ status: number; payload: unknown | null }> {
     const req = (body ?? {}) as JsonRpcRequest;
     const id = req.id ?? null;
     const method = typeof req.method === 'string' ? req.method : '';
@@ -890,13 +944,18 @@ class ConnectionsServiceImpl {
     }
 
     const mcpCfg = this.getConfig().mcp;
+    const scopes = authContext?.scopes;
 
     try {
       if (method === 'initialize') {
         repositoryStore.addMcpActivity({
           tool: 'initialize',
+          targetPath: authContext?.clientName,
           status: 'ok',
-          message: 'Cliente IA conectado ao servidor MCP.',
+          message:
+            authContext?.method === 'oauth'
+              ? `Cliente OAuth "${authContext.clientName || 'IA'}" conectado (${(scopes ?? []).join(', ')}).`
+              : 'Cliente IA conectado ao servidor MCP via Bearer Token.',
         });
         return {
           status: 200,
@@ -911,7 +970,7 @@ class ConnectionsServiceImpl {
               },
               serverInfo: {
                 name: 'megastream-project-mcp',
-                version: '1.0.0',
+                version: '1.1.0',
               },
             },
           },
@@ -928,7 +987,7 @@ class ConnectionsServiceImpl {
           payload: {
             jsonrpc: '2.0',
             id,
-            result: { tools: this.getMcpTools(mcpCfg) },
+            result: { tools: this.getMcpTools(mcpCfg, scopes) },
           },
         };
       }
@@ -939,7 +998,7 @@ class ConnectionsServiceImpl {
           req.params?.arguments && typeof req.params.arguments === 'object'
             ? (req.params.arguments as Record<string, unknown>)
             : {};
-        const result = await this.executeMcpTool(name, args, mcpCfg);
+        const result = await this.executeMcpTool(name, args, mcpCfg, scopes);
         return { status: 200, payload: { jsonrpc: '2.0', id, result } };
       }
 
@@ -965,7 +1024,7 @@ class ConnectionsServiceImpl {
 
       if (method === 'resources/read') {
         const uri = typeof req.params?.uri === 'string' ? req.params.uri : '';
-        if (uri !== 'project://structure' || !mcpCfg.allowDirectoryList) {
+        if (uri !== 'project://structure' || !mcpCfg.allowDirectoryList || !this.hasScope(scopes, 'mcp:read')) {
           return {
             status: 200,
             payload: {

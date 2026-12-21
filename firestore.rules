@@ -308,6 +308,27 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMcpOAuthSettings(oauth) {
+      return oauth is map
+        && oauth.keys().hasAll([
+          'enabled', 'allowDynamicRegistration', 'requirePkce',
+          'accessTokenTtlMinutes', 'allowedRedirectHosts'
+        ])
+        && oauth.keys().hasOnly([
+          'enabled', 'allowDynamicRegistration', 'requirePkce',
+          'accessTokenTtlMinutes', 'allowedRedirectHosts', 'updatedAt'
+        ])
+        && oauth.enabled is bool
+        && oauth.allowDynamicRegistration is bool
+        && oauth.requirePkce is bool
+        && oauth.accessTokenTtlMinutes is number
+        && oauth.accessTokenTtlMinutes >= 5 && oauth.accessTokenTtlMinutes <= 1440
+        && oauth.allowedRedirectHosts is list
+        && oauth.allowedRedirectHosts.size() <= 30
+        && (oauth.allowedRedirectHosts.size() == 0 || (oauth.allowedRedirectHosts[0] is string && oauth.allowedRedirectHosts[0].size() <= 253))
+        && (!('updatedAt' in oauth) || (oauth.updatedAt is string && oauth.updatedAt.size() <= 40));
+    }
+
     function isValidMcpSettings(mcp) {
       return mcp is map
         && mcp.keys().hasAll([
@@ -315,10 +336,12 @@ service cloud.firestore {
           'allowDirectoryList', 'allowedRoots', 'maxFileSizeKb'
         ])
         && mcp.keys().hasOnly([
-          'enabled', 'allowFileRead', 'allowFileWrite', 'allowFileDelete',
+          'enabled', 'authMode', 'oauth', 'allowFileRead', 'allowFileWrite', 'allowFileDelete',
           'allowDirectoryList', 'allowedRoots', 'maxFileSizeKb', 'updatedAt'
         ])
         && mcp.enabled is bool
+        && (!('authMode' in mcp) || mcp.authMode in ['oauth', 'bearer', 'both'])
+        && (!('oauth' in mcp) || isValidMcpOAuthSettings(mcp.oauth))
         && mcp.allowFileRead is bool
         && mcp.allowFileWrite is bool
         && mcp.allowFileDelete is bool

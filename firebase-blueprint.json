@@ -285,6 +285,23 @@
           "type": "object",
           "properties": {
             "enabled": { "type": "boolean" },
+            "authMode": { "type": "string", "enum": ["oauth", "bearer", "both"] },
+            "oauth": {
+              "type": "object",
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "allowDynamicRegistration": { "type": "boolean" },
+                "requirePkce": { "type": "boolean" },
+                "accessTokenTtlMinutes": { "type": "number" },
+                "allowedRedirectHosts": {
+                  "type": "array",
+                  "maxItems": 30,
+                  "items": { "type": "string", "maxLength": 253 }
+                },
+                "updatedAt": { "type": "string", "maxLength": 40 }
+              },
+              "required": ["enabled", "allowDynamicRegistration", "requirePkce", "accessTokenTtlMinutes", "allowedRedirectHosts"]
+            },
             "allowFileRead": { "type": "boolean" },
             "allowFileWrite": { "type": "boolean" },
             "allowFileDelete": { "type": "boolean" },

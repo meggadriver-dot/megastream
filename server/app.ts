@@ -19,6 +19,7 @@ import { ChannelService } from './services/ChannelService.ts';
 import { ConnectionsService } from './services/ConnectionsService.ts';
 import { FavoritesService } from './services/FavoritesService.ts';
 import { HistoryService } from './services/HistoryService.ts';
+import { OAuthMcpService } from './services/OAuthMcpService.ts';
 import { PlayerService } from './services/PlayerService.ts';
 import { ProfileService } from './services/ProfileService.ts';
 import { RecommendationService } from './services/RecommendationService.ts';
@@ -35,6 +36,7 @@ export function createApiApp(): Express {
 
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: false, limit: '256kb' }));
   app.use('/api', rateLimitMiddleware(240, 60_000));
   app.use('/api', (req, res, next) => {
     const p = req.path || '';
@@ -846,7 +848,98 @@ export function createApiApp(): Express {
     res.json({ items: AdminService.getLogs(120) });
   });
 
+  // --- OAuth 2.1 Discovery & Endpoints for Remote MCP (ChatGPT, Claude, etc.) ---
+  const setDiscoveryHeaders = (res: express.Response) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'no-store');
+  };
+
+  app.get('/.well-known/oauth-protected-resource', (req, res) => {
+    setDiscoveryHeaders(res);
+    res.json(OAuthMcpService.getProtectedResourceMetadata(req.get('host'), req.protocol));
+  });
+  app.get('/.well-known/oauth-protected-resource/api/mcp', (req, res) => {
+    setDiscoveryHeaders(res);
+    res.json(OAuthMcpService.getProtectedResourceMetadata(req.get('host'), req.protocol));
+  });
+  app.get('/.well-known/oauth-authorization-server', (req, res) => {
+    setDiscoveryHeaders(res);
+    res.json(OAuthMcpService.getAuthorizationServerMetadata(req.get('host'), req.protocol));
+  });
+  app.get('/.well-known/openid-configuration', (req, res) => {
+    setDiscoveryHeaders(res);
+    res.json(OAuthMcpService.getAuthorizationServerMetadata(req.get('host'), req.protocol));
+  });
+
+  app.post('/oauth/register', rateLimitMiddleware(30, 60_000), (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = OAuthMcpService.registerDynamicClient((req.body ?? {}) as Record<string, unknown>);
+    res.status(result.status).json(result.payload);
+  });
+
+  app.post('/oauth/token', rateLimitMiddleware(60, 60_000), (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    const result = OAuthMcpService.exchangeToken(
+      (req.body ?? {}) as Record<string, unknown>,
+      req.headers.authorization
+    );
+    res.status(result.status).json(result.payload);
+  });
+
+  app.post('/oauth/revoke', rateLimitMiddleware(60, 60_000), (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = OAuthMcpService.revokeToken(
+      (req.body ?? {}) as Record<string, unknown>,
+      req.headers.authorization
+    );
+    res.status(result.status).json({ ok: result.status === 200 });
+  });
+
+  app.post('/api/oauth/authorize/info', requireAdmin, (req, res) => {
+    const result = OAuthMcpService.validateAuthorizeRequest(
+      (req.body ?? {}) as Record<string, unknown>
+    );
+    if (!result.ok) {
+      return res.status(400).json({
+        error: result.error,
+        errorDescription: result.errorDescription,
+        redirectUri: result.redirectUri,
+        state: result.state,
+      });
+    }
+    res.json(result);
+  });
+
+  app.post('/api/oauth/authorize/decision', requireAdmin, (req: AuthenticatedRequest, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const params =
+      body.params && typeof body.params === 'object'
+        ? (body.params as Record<string, unknown>)
+        : body;
+    const approved = Boolean(body.approved);
+    const result = OAuthMcpService.completeAuthorizeDecision({
+      params,
+      approved,
+      adminUid: req.identity?.uid || 'admin',
+      adminEmail: req.identity?.email || 'admin',
+      grantedScopes: body.grantedScopes,
+    });
+    if (!result.ok) {
+      return res.status(400).json({ error: result.error });
+    }
+    res.json({ redirectUrl: result.redirectUrl });
+  });
+
   // --- External AI Connections: MCP Server & FTP/FTPS ---
+  const setMcpWwwAuthenticate = (req: express.Request, res: express.Response) => {
+    const urls = OAuthMcpService.buildDiscoveryUrls(req.get('host'), req.protocol);
+    res.setHeader(
+      'WWW-Authenticate',
+      `Bearer resource_metadata="${urls.protectedResourceMetadataUrl}"`
+    );
+  };
+
   app.get('/api/mcp', (req, res) => {
     const cfg = ConnectionsService.getConfig().mcp;
     if (!cfg.enabled) {
@@ -854,14 +947,17 @@ export function createApiApp(): Express {
     }
     const customToken =
       typeof req.headers['x-mcp-token'] === 'string' ? req.headers['x-mcp-token'] : undefined;
-    if (!ConnectionsService.verifyMcpAuthHeader(req.headers.authorization, customToken)) {
-      return res.status(401).json({ error: 'Token MCP inválido ou ausente.' });
+    const auth = ConnectionsService.verifyMcpRequest(req.headers.authorization, customToken);
+    if (!auth.ok) {
+      setMcpWwwAuthenticate(req, res);
+      return res.status(401).json({ error: auth.reason });
     }
     res.json({
       ok: true,
       name: 'megastream-project-mcp',
       protocolVersion: '2025-03-26',
       transport: 'http-jsonrpc',
+      authMethod: auth.method,
     });
   });
 
@@ -876,14 +972,20 @@ export function createApiApp(): Express {
     }
     const customToken =
       typeof req.headers['x-mcp-token'] === 'string' ? req.headers['x-mcp-token'] : undefined;
-    if (!ConnectionsService.verifyMcpAuthHeader(req.headers.authorization, customToken)) {
+    const auth = ConnectionsService.verifyMcpRequest(req.headers.authorization, customToken);
+    if (!auth.ok) {
+      setMcpWwwAuthenticate(req, res);
       return res.status(401).json({
         jsonrpc: '2.0',
         id: req.body?.id ?? null,
-        error: { code: -32002, message: 'Token MCP inválido ou ausente.' },
+        error: { code: -32002, message: auth.reason },
       });
     }
-    const result = await ConnectionsService.handleMcpJsonRpc(req.body);
+    const result = await ConnectionsService.handleMcpJsonRpc(req.body, {
+      method: auth.method,
+      scopes: auth.scopes,
+      clientName: auth.clientName,
+    });
     if (result.payload === null) {
       return res.status(result.status).end();
     }
@@ -913,6 +1015,9 @@ export function createApiApp(): Express {
     res.json({
       ...updated,
       mcpEndpointUrl: ConnectionsService.buildEndpointUrl(req.get('host'), req.protocol),
+      oauthUrls: OAuthMcpService.buildDiscoveryUrls(req.get('host'), req.protocol),
+      oauthClients: OAuthMcpService.listPublicClients(),
+      oauthSessions: OAuthMcpService.listPublicTokenSessions(),
       recentActivity: ConnectionsService.getRecentActivity(35),
     });
   });
@@ -925,6 +1030,34 @@ export function createApiApp(): Express {
   app.delete('/api/admin/connections/mcp/token', requireAdmin, (_req, res) => {
     const secretsStatus = ConnectionsService.revokeMcpToken();
     res.json({ secretsStatus });
+  });
+
+  app.post('/api/admin/connections/oauth/clients', requireAdmin, (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const rawUris = Array.isArray(body.redirectUris)
+      ? body.redirectUris.filter((u): u is string => typeof u === 'string')
+      : typeof body.redirectUri === 'string'
+        ? body.redirectUri.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
+        : [];
+    const created = OAuthMcpService.createManualClient({
+      clientName: typeof body.clientName === 'string' ? body.clientName : 'Cliente IA',
+      redirectUris: rawUris,
+      isConfidential: body.isConfidential !== false,
+    });
+    if (!created.ok) {
+      return res.status(400).json({ error: created.error });
+    }
+    res.status(201).json(created);
+  });
+
+  app.delete('/api/admin/connections/oauth/clients/:clientId', requireAdmin, (req, res) => {
+    const result = OAuthMcpService.deleteClient(String(req.params.clientId || ''));
+    res.json(result);
+  });
+
+  app.delete('/api/admin/connections/oauth/tokens/:tokenId', requireAdmin, (req, res) => {
+    const deleted = OAuthMcpService.revokeTokenSessionById(String(req.params.tokenId || ''));
+    res.json({ deleted });
   });
 
   app.post('/api/admin/connections/ftp/test', requireAdmin, async (req, res) => {

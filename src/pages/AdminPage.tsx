@@ -74,6 +74,9 @@ import type {
   LiveChannel,
   McpActivityLogEntry,
   MediaType,
+  OAuthClientPublic,
+  OAuthDiscoveryUrls,
+  OAuthTokenSessionPublic,
   PlanId,
   PlayerConfig,
   SiteConfig,
@@ -151,9 +154,9 @@ export function AdminPage() {
   const { firebaseUser, profile, activeProfile, signInWithGoogle, logout } = useAuth();
   const locale = (activeProfile?.preferredLanguage || profile?.preferredLanguage || 'pt-BR').toLowerCase();
   const tx = (pt: string, en: string, es: string = pt) => locale.startsWith('en') ? en : locale.startsWith('es') ? es : pt;
-  const tabTitle = (tab: AdminTab) => ({ dashboard: tx('Dashboard Geral', 'Overview Dashboard', 'Panel general'), site: tx('Personalização do Site', 'Site Customization', 'Personalización del sitio'), apis: tx('Fontes de API, Catálogo e IA', 'API Sources, Catalog & AI', 'Fuentes API, catálogo e IA'), players: tx('Player Principal MegaStream & Personalização', 'MegaStream Main Player & Customization', 'Reproductor principal y personalización de MegaStream'), catalog: tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), channels: tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo'), users: tx('Usuários, Planos & Políticas', 'Users, Plans & Policies', 'Usuarios, planes y políticas'), logs: tx('Logs, Integrações & Diagnósticos', 'Logs, Integrations & Diagnostics', 'Registros, integraciones y diagnósticos') }[tab]);
+  const tabTitle = (tab: AdminTab) => ({ dashboard: tx('Dashboard Geral', 'Overview Dashboard', 'Panel general'), site: tx('Personalização do Site', 'Site Customization', 'Personalización del sitio'), apis: tx('Fontes de API, Catálogo e IA', 'API Sources, Catalog & AI', 'Fuentes API, catálogo e IA'), players: tx('Player Principal MegaStream & Personalização', 'MegaStream Main Player & Customization', 'Reproductor principal y personalización de MegaStream'), connections: tx('Conexões Externas (OAuth, MCP & FTP)', 'External Connections (OAuth, MCP & FTP)', 'Conexiones externas (OAuth, MCP y FTP)'), catalog: tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), channels: tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo'), users: tx('Usuários, Planos & Políticas', 'Users, Plans & Policies', 'Usuarios, planes y políticas'), logs: tx('Logs, Integrações & Diagnósticos', 'Logs, Integrations & Diagnostics', 'Registros, integraciones y diagnósticos') }[tab]);
   const navGroupLabel = (group: string) => ({ 'Visão Geral': tx('Visão Geral', 'Overview', 'General'), 'Site & Aparência': tx('Site & Aparência', 'Site & Appearance', 'Sitio y apariencia'), 'APIs & Fontes': tx('APIs & Fontes', 'APIs & Sources', 'APIs y fuentes'), 'Conteúdo': tx('Conteúdo', 'Content', 'Contenido'), 'Acesso & Sistema': tx('Acesso & Sistema', 'Access & System', 'Acceso y sistema') }[group] || group);
-  const navItemLabel = (label: string) => ({ Dashboard: tx('Dashboard', 'Dashboard', 'Panel'), 'Personalizar Site': tx('Personalizar Site', 'Customize Site', 'Personalizar sitio'), 'Fontes de API': tx('Fontes de API', 'API Sources', 'Fuentes API'), 'Player Principal': tx('Player Principal', 'Main Player', 'Reproductor principal'), 'Catálogo & Mídias': tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), 'Canais Ao Vivo': tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo'), 'Usuários & Políticas': tx('Usuários & Políticas', 'Users & Policies', 'Usuarios y políticas'), 'Logs & Diagnósticos': tx('Logs & Diagnósticos', 'Logs & Diagnostics', 'Registros y diagnósticos') }[label] || label);
+  const navItemLabel = (label: string) => ({ Dashboard: tx('Dashboard', 'Dashboard', 'Panel'), 'Personalizar Site': tx('Personalizar Site', 'Customize Site', 'Personalizar sitio'), 'Fontes de API': tx('Fontes de API', 'API Sources', 'Fuentes API'), 'Player Principal': tx('Player Principal', 'Main Player', 'Reproductor principal'), 'MCP & FTP (IA)': tx('OAuth, MCP & FTP', 'OAuth, MCP & FTP', 'OAuth, MCP y FTP'), 'Catálogo & Mídias': tx('Catálogo & Mídias', 'Catalog & Media', 'Catálogo y medios'), 'Canais Ao Vivo': tx('Canais Ao Vivo', 'Live Channels', 'Canales en vivo'), 'Usuários & Políticas': tx('Usuários & Políticas', 'Users & Policies', 'Usuarios y políticas'), 'Logs & Diagnósticos': tx('Logs & Diagnósticos', 'Logs & Diagnostics', 'Registros y diagnósticos') }[label] || label);
   const { siteConfig, applySiteConfig, applyRuntimeSettings } = useSiteConfig();
   const { themes } = useTheme();
 
@@ -178,6 +181,20 @@ export function AdminPage() {
     ftpPasswordMask: '',
   });
   const [mcpEndpointUrl, setMcpEndpointUrl] = useState('');
+  const [oauthUrls, setOauthUrls] = useState<OAuthDiscoveryUrls>(() => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+    return {
+      issuer: origin,
+      protectedResourceMetadataUrl: `${origin}/.well-known/oauth-protected-resource`,
+      authorizationServerMetadataUrl: `${origin}/.well-known/oauth-authorization-server`,
+      authorizationEndpoint: `${origin}/oauth/authorize`,
+      tokenEndpoint: `${origin}/oauth/token`,
+      registrationEndpoint: `${origin}/oauth/register`,
+      revocationEndpoint: `${origin}/oauth/revoke`,
+    };
+  });
+  const [oauthClients, setOauthClients] = useState<OAuthClientPublic[]>([]);
+  const [oauthSessions, setOauthSessions] = useState<OAuthTokenSessionPublic[]>([]);
   const [mcpActivity, setMcpActivity] = useState<McpActivityLogEntry[]>([]);
   const [systemSettings, setSystemSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
   const [secretsStatus, setSecretsStatus] = useState<AdminSecretsStatus | null>(null);
@@ -600,6 +617,9 @@ export function AdminPage() {
         setConnectionsConfig(effectiveConn);
         setConnectionsSecrets(connRes.secretsStatus);
         setMcpEndpointUrl(connRes.mcpEndpointUrl);
+        if (connRes.oauthUrls) setOauthUrls(connRes.oauthUrls);
+        if (Array.isArray(connRes.oauthClients)) setOauthClients(connRes.oauthClients);
+        if (Array.isArray(connRes.oauthSessions)) setOauthSessions(connRes.oauthSessions);
         setMcpActivity(connRes.recentActivity);
       }
     } catch (err) {
@@ -1267,6 +1287,9 @@ export function AdminPage() {
       setConnectionsConfig(sanitizeConnectionsConfig(res.config, DEFAULT_CONNECTIONS_CONFIG));
       setConnectionsSecrets(res.secretsStatus);
       setMcpEndpointUrl(res.mcpEndpointUrl);
+      if (res.oauthUrls) setOauthUrls(res.oauthUrls);
+      if (Array.isArray(res.oauthClients)) setOauthClients(res.oauthClients);
+      if (Array.isArray(res.oauthSessions)) setOauthSessions(res.oauthSessions);
       setMcpActivity(res.recentActivity);
     } catch (err) {
       showError(err, 'Erro ao atualizar conexões MCP/FTP.');
@@ -1312,6 +1335,9 @@ export function AdminPage() {
         config: IntegrationConnectionsConfig;
         secretsStatus: IntegrationConnectionSecretsStatus;
         mcpEndpointUrl: string;
+        oauthUrls?: OAuthDiscoveryUrls;
+        oauthClients?: OAuthClientPublic[];
+        oauthSessions?: OAuthTokenSessionPublic[];
       }>('/api/admin/connections', {
         method: 'PUT',
         body: JSON.stringify(body),
@@ -1320,6 +1346,15 @@ export function AdminPage() {
       await setDoc(doc(db, 'integrationConnections', 'global'), {
         mcp: {
           enabled: res.config.mcp.enabled,
+          authMode: res.config.mcp.authMode,
+          oauth: {
+            enabled: res.config.mcp.oauth.enabled,
+            allowDynamicRegistration: res.config.mcp.oauth.allowDynamicRegistration,
+            requirePkce: res.config.mcp.oauth.requirePkce,
+            accessTokenTtlMinutes: res.config.mcp.oauth.accessTokenTtlMinutes,
+            allowedRedirectHosts: res.config.mcp.oauth.allowedRedirectHosts,
+            updatedAt: res.config.mcp.oauth.updatedAt,
+          },
           allowFileRead: res.config.mcp.allowFileRead,
           allowFileWrite: res.config.mcp.allowFileWrite,
           allowFileDelete: res.config.mcp.allowFileDelete,
@@ -1349,11 +1384,63 @@ export function AdminPage() {
       setConnectionsConfig(res.config);
       setConnectionsSecrets(res.secretsStatus);
       setMcpEndpointUrl(res.mcpEndpointUrl);
-      showFeedback('Configurações de conexão MCP & FTP salvas na nuvem.');
+      if (res.oauthUrls) setOauthUrls(res.oauthUrls);
+      if (Array.isArray(res.oauthClients)) setOauthClients(res.oauthClients);
+      if (Array.isArray(res.oauthSessions)) setOauthSessions(res.oauthSessions);
+      showFeedback('Configurações de conexão OAuth, MCP & FTP salvas na nuvem.');
     } catch (err) {
-      showError(err, 'Erro ao salvar conexões MCP & FTP.');
+      showError(err, 'Erro ao salvar conexões OAuth/MCP/FTP.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCreateOAuthClient = async (input: {
+    clientName: string;
+    redirectUris: string[];
+    isConfidential: boolean;
+  }): Promise<{ client: OAuthClientPublic; clientSecret?: string } | null> => {
+    try {
+      ensureVerifiedAdminSession();
+      const res = await apiRequest<{
+        client: OAuthClientPublic;
+        clientSecret?: string;
+      }>('/api/admin/connections/oauth/clients', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      await refreshConnectionsOnly();
+      showFeedback(`Cliente OAuth "${res.client.clientName}" criado.`);
+      return res;
+    } catch (err) {
+      showError(err, 'Erro ao criar cliente OAuth.');
+      return null;
+    }
+  };
+
+  const handleDeleteOAuthClient = async (clientId: string) => {
+    try {
+      ensureVerifiedAdminSession();
+      await apiRequest(`/api/admin/connections/oauth/clients/${encodeURIComponent(clientId)}`, {
+        method: 'DELETE',
+      });
+      await refreshConnectionsOnly();
+      showFeedback('Cliente OAuth removido e sessões revogadas.');
+    } catch (err) {
+      showError(err, 'Erro ao remover cliente OAuth.');
+    }
+  };
+
+  const handleRevokeOAuthSession = async (tokenId: string) => {
+    try {
+      ensureVerifiedAdminSession();
+      await apiRequest(`/api/admin/connections/oauth/tokens/${encodeURIComponent(tokenId)}`, {
+        method: 'DELETE',
+      });
+      await refreshConnectionsOnly();
+      showFeedback('Sessão OAuth revogada com sucesso.');
+    } catch (err) {
+      showError(err, 'Erro ao revogar sessão OAuth.');
     }
   };
 
@@ -2663,6 +2750,9 @@ export function AdminPage() {
                   mcpEndpointUrl={
                     mcpEndpointUrl || `${window.location.origin}/api/mcp`
                   }
+                  oauthUrls={oauthUrls}
+                  oauthClients={oauthClients}
+                  oauthSessions={oauthSessions}
                   recentActivity={mcpActivity}
                   saving={saving}
                   onChange={setConnectionsConfig}
@@ -2670,6 +2760,9 @@ export function AdminPage() {
                   onClearFtpPassword={handleClearFtpPassword}
                   onGenerateMcpToken={handleGenerateMcpToken}
                   onRevokeMcpToken={handleRevokeMcpToken}
+                  onCreateOAuthClient={handleCreateOAuthClient}
+                  onDeleteOAuthClient={handleDeleteOAuthClient}
+                  onRevokeOAuthSession={handleRevokeOAuthSession}
                   onTestFtp={handleTestFtp}
                   onListFtp={handleListFtp}
                   onPushFtp={handlePushFtp}
