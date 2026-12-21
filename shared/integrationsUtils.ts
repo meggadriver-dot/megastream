@@ -18,15 +18,31 @@ export const SUPPORTED_MCP_OAUTH_SCOPES: readonly McpOAuthScope[] = [
 
 export const DEFAULT_OAUTH_REDIRECT_HOSTS: readonly string[] = [
   'chatgpt.com',
-  'chat.openai.com',
-  'platform.openai.com',
+  'openai.com',
   'claude.ai',
   'claude.com',
-  'console.anthropic.com',
+  'anthropic.com',
+  'gemini.google.com',
+  'aistudio.google.com',
   'cursor.sh',
   'cursor.com',
   'vscode.dev',
   'insiders.vscode.dev',
+  'github.dev',
+  'windsurf.com',
+  'codeium.com',
+  'raycast.com',
+  'perplexity.ai',
+  'poe.com',
+  'manus.im',
+  'replit.com',
+  'smithery.ai',
+  'glama.ai',
+  'zapier.com',
+  'make.com',
+  'n8n.cloud',
+  'pipedream.com',
+  'mcp.run',
   'localhost',
   '127.0.0.1',
 ] as const;
@@ -536,6 +552,20 @@ export function sanitizeConnectionsConfig(
   };
 }
 
+function encodeUtf8Base64(value: string): string {
+  try {
+    if (typeof btoa === 'function' && typeof TextEncoder === 'function') {
+      const bytes = new TextEncoder().encode(value);
+      let binary = '';
+      for (const b of bytes) binary += String.fromCharCode(b);
+      return btoa(binary);
+    }
+  } catch {
+    // Fallback below
+  }
+  return Buffer.from(value, 'utf-8').toString('base64');
+}
+
 export function buildMcpClientSnippets(endpointUrl: string, tokenPlaceholder = 'SEU_TOKEN_MCP') {
   const cleanUrl = endpointUrl.trim() || 'http://localhost:3000/api/mcp';
   const cursorConfig = JSON.stringify(
@@ -572,9 +602,57 @@ export function buildMcpClientSnippets(endpointUrl: string, tokenPlaceholder = '
     2
   );
 
+  const vscodeConfig = JSON.stringify(
+    {
+      servers: {
+        megastream: {
+          type: 'http',
+          url: cleanUrl,
+        },
+      },
+    },
+    null,
+    2
+  );
+
+  const windsurfConfig = JSON.stringify(
+    {
+      mcpServers: {
+        megastream: {
+          serverUrl: cleanUrl,
+          headers: {
+            Authorization: `Bearer ${tokenPlaceholder}`,
+          },
+        },
+      },
+    },
+    null,
+    2
+  );
+
+  // Safe OAuth-first deep links (never embed static Bearer tokens in deep-link URLs)
+  const cursorOAuthJson = JSON.stringify({ url: cleanUrl });
+  const cursorDeepLink = `cursor://anysphere.cursor-deeplink/mcp/install?name=megastream&config=${encodeURIComponent(
+    encodeUtf8Base64(cursorOAuthJson)
+  )}`;
+  const vscodeOAuthJson = JSON.stringify({
+    name: 'megastream',
+    type: 'http',
+    url: cleanUrl,
+  });
+  const vscodeDeepLink = `vscode:mcp/install?${encodeURIComponent(vscodeOAuthJson)}`;
+
   const curlCheck = `curl -X POST "${cleanUrl}" \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer ${tokenPlaceholder}" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
 
-  return { cursorConfig, claudeConfig, curlCheck };
+  return {
+    cursorConfig,
+    claudeConfig,
+    vscodeConfig,
+    windsurfConfig,
+    cursorDeepLink,
+    vscodeDeepLink,
+    curlCheck,
+  };
 }
 
 export function maskTokenPreview(value: string | null | undefined): string {

@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Bot,
   Check,
+  CheckCircle2,
   Copy,
   Download,
+  ExternalLink,
   FileCode2,
   Folder,
   FolderOpen,
@@ -20,12 +23,14 @@ import {
   Trash2,
   Upload,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   AVAILABLE_MCP_ROOTS,
   buildMcpClientSnippets,
 } from '../../../shared/integrationsUtils';
 import type {
+  ConnectionSelfTestResult,
   FtpConnectionConfig,
   FtpOperationResult,
   FtpProtocol,
@@ -49,6 +54,8 @@ interface AdminConnectionsTabProps {
   saving: boolean;
   onChange: (next: IntegrationConnectionsConfig) => void;
   onSave: (ftpPasswordInput: string) => Promise<void>;
+  onQuickConnect: (allowWrite: boolean) => Promise<string | null>;
+  onSelfTest: () => Promise<ConnectionSelfTestResult | null>;
   onClearFtpPassword: () => Promise<void>;
   onGenerateMcpToken: () => Promise<string | null>;
   onRevokeMcpToken: () => Promise<void>;
@@ -81,7 +88,7 @@ interface AdminConnectionsTabProps {
 }
 
 type ConnectionsSection = 'oauth' | 'mcp' | 'ftp';
-type SnippetClient = 'cursor' | 'claude' | 'curl';
+type SnippetClient = 'cursor' | 'vscode' | 'windsurf' | 'claude' | 'curl';
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -101,6 +108,8 @@ export function AdminConnectionsTab({
   saving,
   onChange,
   onSave,
+  onQuickConnect,
+  onSelfTest,
   onClearFtpPassword,
   onGenerateMcpToken,
   onRevokeMcpToken,
@@ -118,6 +127,9 @@ export function AdminConnectionsTab({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [freshMcpToken, setFreshMcpToken] = useState<string | null>(null);
   const [tokenBusy, setTokenBusy] = useState(false);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [selfTestBusy, setSelfTestBusy] = useState(false);
+  const [selfTestResult, setSelfTestResult] = useState<ConnectionSelfTestResult | null>(null);
 
   const [newRedirectHost, setNewRedirectHost] = useState('');
   const [newClientName, setNewClientName] = useState('');
@@ -149,9 +161,35 @@ export function AdminConnectionsTab({
   const activeSnippet =
     snippetClient === 'cursor'
       ? snippets.cursorConfig
-      : snippetClient === 'claude'
-        ? snippets.claudeConfig
-        : snippets.curlCheck;
+      : snippetClient === 'vscode'
+        ? snippets.vscodeConfig
+        : snippetClient === 'windsurf'
+          ? snippets.windsurfConfig
+          : snippetClient === 'claude'
+            ? snippets.claudeConfig
+            : snippets.curlCheck;
+
+  const handleQuickConnect = async () => {
+    setQuickBusy(true);
+    try {
+      const token = await onQuickConnect(config.mcp.allowFileWrite);
+      if (token) setFreshMcpToken(token);
+      const test = await onSelfTest();
+      if (test) setSelfTestResult(test);
+    } finally {
+      setQuickBusy(false);
+    }
+  };
+
+  const handleRunSelfTest = async () => {
+    setSelfTestBusy(true);
+    try {
+      const res = await onSelfTest();
+      if (res) setSelfTestResult(res);
+    } finally {
+      setSelfTestBusy(false);
+    }
+  };
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -319,6 +357,271 @@ export function AdminConnectionsTab({
 
   return (
     <form onSubmit={(e) => void handleSaveForm(e)} className="space-y-6">
+      {/* Universal 1-Click Auto-Connect Hero Card */}
+      <section className="rounded-2xl bg-[#0c1224] border border-sky-500/30 p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1.5 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
+                <Zap className="w-5 h-5 text-sky-400" />
+                Conexão Automática — Qualquer IA (1 Clique)
+              </h2>
+              <span
+                className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-md ${
+                  config.mcp.enabled && config.mcp.oauth.enabled
+                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    : 'bg-amber-500/15 text-amber-200 border border-amber-500/30'
+                }`}
+              >
+                {config.mcp.enabled && config.mcp.oauth.enabled
+                  ? `Pronto • ${config.mcp.oauth.allowedRedirectHosts.length} IAs`
+                  : 'Pendente ativação'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Ative em 1 clique o servidor MCP (Streamable HTTP + SSE) com OAuth 2.1, registro dinâmico automático (DCR), PKCE S256 e token Bearer para conectar ChatGPT, Claude, Cursor, VS Code, Windsurf, Gemini, n8n, Zapier e Make sem configurar nada manualmente.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={quickBusy || saving}
+              onClick={() => void handleQuickConnect()}
+              className="h-10 px-5 rounded-xl text-xs font-bold text-white inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 shadow-lg shadow-sky-900/30"
+              style={{ backgroundColor: 'var(--ms-accent)' }}
+            >
+              <Zap className="w-4 h-4" />
+              {quickBusy ? 'Ativando...' : 'Ativar Conexão Universal'}
+            </button>
+            <button
+              type="button"
+              disabled={selfTestBusy}
+              onClick={() => void handleRunSelfTest()}
+              className="h-10 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              <Activity className={`w-3.5 h-3.5 text-sky-400 ${selfTestBusy ? 'animate-pulse' : ''}`} />
+              {selfTestBusy ? 'Testando...' : 'Testar Tudo Agora'}
+            </button>
+          </div>
+        </div>
+
+        {/* Universal URL + Write Toggle */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+          <div className="lg:col-span-8 flex gap-2">
+            <input
+              type="text"
+              readOnly
+              aria-label="URL Universal do Servidor MCP"
+              value={mcpEndpointUrl}
+              className="flex-1 h-10 px-3.5 rounded-xl bg-black/45 border border-white/15 text-xs font-mono-tabular text-sky-300"
+            />
+            <button
+              type="button"
+              onClick={() => void copyText('hero-url', mcpEndpointUrl)}
+              className="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              {copiedKey === 'hero-url' ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  Copiado
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  Copiar URL
+                </>
+              )}
+            </button>
+          </div>
+
+          <label className="lg:col-span-4 flex items-center justify-between gap-3 h-10 px-3.5 rounded-xl bg-black/35 border border-white/10 text-xs cursor-pointer">
+            <span className="text-slate-200 font-medium truncate">
+              Permitir que a IA edite arquivos
+            </span>
+            <input
+              type="checkbox"
+              checked={config.mcp.allowFileWrite}
+              onChange={(e) =>
+                onChange({
+                  ...config,
+                  mcp: { ...config.mcp, allowFileWrite: e.target.checked },
+                })
+              }
+              className="w-4 h-4 accent-sky-500 shrink-0"
+            />
+          </label>
+        </div>
+
+        {/* One-time generated token alert */}
+        {freshMcpToken && (
+          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 space-y-2">
+            <p className="text-xs font-semibold text-emerald-200">
+              Token Bearer criado automaticamente — copie agora se for usar em IDEs/cURL (não será exibido novamente):
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                readOnly
+                aria-label="Token MCP gerado automaticamente"
+                value={freshMcpToken}
+                className="flex-1 h-9 px-3 rounded-lg bg-black/50 border border-emerald-400/30 text-xs font-mono-tabular text-emerald-200"
+              />
+              <button
+                type="button"
+                onClick={() => void copyText('hero-token', freshMcpToken)}
+                className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                {copiedKey === 'hero-token' ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                Copiar
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Quick-Connect AI Platforms Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <button
+            type="button"
+            onClick={() => void copyText('ai-chatgpt', mcpEndpointUrl)}
+            className="p-3 rounded-xl bg-black/35 hover:bg-white/5 border border-white/10 text-left space-y-1 cursor-pointer transition-colors"
+          >
+            <p className="text-xs font-bold text-white flex items-center justify-between gap-1">
+              ChatGPT
+              {copiedKey === 'ai-chatgpt' ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="w-3 h-3 text-slate-400" />
+              )}
+            </p>
+            <p className="text-[10px] text-slate-400">OAuth • Copiar URL</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void copyText('ai-claude', mcpEndpointUrl)}
+            className="p-3 rounded-xl bg-black/35 hover:bg-white/5 border border-white/10 text-left space-y-1 cursor-pointer transition-colors"
+          >
+            <p className="text-xs font-bold text-white flex items-center justify-between gap-1">
+              Claude
+              {copiedKey === 'ai-claude' ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="w-3 h-3 text-slate-400" />
+              )}
+            </p>
+            <p className="text-[10px] text-slate-400">OAuth • Copiar URL</p>
+          </button>
+
+          <a
+            href={snippets.cursorDeepLink}
+            className="p-3 rounded-xl bg-black/35 hover:bg-sky-500/15 border border-sky-500/30 text-left space-y-1 transition-colors block"
+          >
+            <p className="text-xs font-bold text-sky-200 flex items-center justify-between gap-1">
+              Cursor
+              <ExternalLink className="w-3 h-3 text-sky-400" />
+            </p>
+            <p className="text-[10px] text-slate-300">Instalar 1 Clique</p>
+          </a>
+
+          <a
+            href={snippets.vscodeDeepLink}
+            className="p-3 rounded-xl bg-black/35 hover:bg-sky-500/15 border border-sky-500/30 text-left space-y-1 transition-colors block"
+          >
+            <p className="text-xs font-bold text-sky-200 flex items-center justify-between gap-1">
+              VS Code
+              <ExternalLink className="w-3 h-3 text-sky-400" />
+            </p>
+            <p className="text-[10px] text-slate-300">Instalar 1 Clique</p>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => void copyText('ai-windsurf', snippets.windsurfConfig)}
+            className="p-3 rounded-xl bg-black/35 hover:bg-white/5 border border-white/10 text-left space-y-1 cursor-pointer transition-colors"
+          >
+            <p className="text-xs font-bold text-white flex items-center justify-between gap-1">
+              Windsurf
+              {copiedKey === 'ai-windsurf' ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="w-3 h-3 text-slate-400" />
+              )}
+            </p>
+            <p className="text-[10px] text-slate-400">Copiar JSON</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void copyText('ai-auto', mcpEndpointUrl)}
+            className="p-3 rounded-xl bg-black/35 hover:bg-white/5 border border-white/10 text-left space-y-1 cursor-pointer transition-colors"
+          >
+            <p className="text-xs font-bold text-white flex items-center justify-between gap-1">
+              Gemini / n8n
+              {copiedKey === 'ai-auto' ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="w-3 h-3 text-slate-400" />
+              )}
+            </p>
+            <p className="text-[10px] text-slate-400">Zapier/Make • URL</p>
+          </button>
+        </div>
+
+        {/* Live Self-Test Results */}
+        {selfTestResult && (
+          <div
+            className={`rounded-xl border p-4 space-y-2.5 ${
+              selfTestResult.overallOk
+                ? 'bg-emerald-500/10 border-emerald-500/35'
+                : 'bg-amber-500/10 border-amber-500/35'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <p
+                className={`font-bold flex items-center gap-2 ${
+                  selfTestResult.overallOk ? 'text-emerald-200' : 'text-amber-200'
+                }`}
+              >
+                {selfTestResult.overallOk ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-amber-400" />
+                )}
+                {selfTestResult.overallOk
+                  ? 'Tudo pronto para conectar em qualquer IA!'
+                  : 'Algumas etapas precisam de atenção:'}
+              </p>
+              <span className="text-[11px] font-mono-tabular text-slate-300">
+                {selfTestResult.toolsCount} ferramentas • {selfTestResult.latencyMs}ms
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {selfTestResult.checks.map((chk) => (
+                <div
+                  key={chk.id}
+                  className="p-2.5 rounded-lg bg-black/35 border border-white/10 flex items-start gap-2 text-xs"
+                >
+                  {chk.ok ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 mt-0.5 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 mt-0.5 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-semibold text-white">{chk.label}</p>
+                    <p className="text-[11px] text-slate-400">{chk.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Header & Section Switcher */}
       <div className="rounded-2xl bg-[#0c1224] border border-white/10 p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
@@ -1045,8 +1348,8 @@ export function AdminConnectionsTab({
                   <p className="text-xs font-semibold text-slate-200">
                     Configuração Pronta para Clientes IA
                   </p>
-                  <div className="flex gap-1">
-                    {(['cursor', 'claude', 'curl'] as const).map((client) => (
+                  <div className="flex flex-wrap gap-1">
+                    {(['cursor', 'vscode', 'windsurf', 'claude', 'curl'] as const).map((client) => (
                       <button
                         key={client}
                         type="button"
@@ -1060,7 +1363,15 @@ export function AdminConnectionsTab({
                           snippetClient === client ? { backgroundColor: 'var(--ms-accent)' } : undefined
                         }
                       >
-                        {client === 'cursor' ? 'Cursor / IDE' : client === 'claude' ? 'Claude Desktop' : 'cURL'}
+                        {client === 'cursor'
+                          ? 'Cursor'
+                          : client === 'vscode'
+                            ? 'VS Code'
+                            : client === 'windsurf'
+                              ? 'Windsurf'
+                              : client === 'claude'
+                                ? 'Claude'
+                                : 'cURL'}
                       </button>
                     ))}
                   </div>

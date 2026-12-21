@@ -8,6 +8,7 @@ import {
   AVAILABLE_MCP_ROOTS,
   ALLOWED_ROOT_CONFIG_FILES,
   BLOCKED_DIR_SEGMENTS,
+  DEFAULT_OAUTH_REDIRECT_HOSTS,
   isBlockedOutboundHost,
   isSensitiveWorkspacePath,
   isWorkspacePathAllowed,
@@ -21,6 +22,8 @@ import {
 import { toIsoTimestamp } from '../../shared/siteConfigUtils.ts';
 import type {
   AdminConnectionsResponse,
+  ConnectionSelfTestCheck,
+  ConnectionSelfTestResult,
   FtpConnectionConfig,
   FtpOperationResult,
   FtpRemoteEntry,
@@ -254,6 +257,193 @@ class ConnectionsServiceImpl {
     return {
       config: next,
       secretsStatus: this.getSecretsStatus(),
+    };
+  }
+
+  quickConnectSetup(params: {
+    allowWrite?: boolean;
+    reqHost?: string;
+    proto?: string;
+  }): AdminConnectionsResponse & {
+    generatedToken?: string;
+    generatedTokenHash?: string;
+    generatedTokenMask?: string;
+  } {
+    const current = this.getConfig();
+    const mergedHosts = Array.from(
+      new Set([
+        ...DEFAULT_OAUTH_REDIRECT_HOSTS,
+        ...(current.mcp.oauth.allowedRedirectHosts || []),
+      ])
+    ).slice(0, 30);
+
+    const next = sanitizeConnectionsConfig(
+      {
+        mcp: {
+          ...current.mcp,
+          enabled: true,
+          authMode: 'both',
+          allowDirectoryList: true,
+          allowFileRead: true,
+          allowFileWrite:
+            typeof params.allowWrite === 'boolean'
+              ? params.allowWrite
+              : current.mcp.allowFileWrite,
+          oauth: {
+            ...current.mcp.oauth,
+            enabled: true,
+            allowDynamicRegistration: true,
+            requirePkce: true,
+            allowedRedirectHosts: mergedHosts,
+          },
+        },
+        ftp: current.ftp,
+      },
+      current
+    );
+    repositoryStore.saveConnectionsConfig(next);
+    this.lastHydratedAt = Date.now();
+
+    let generatedToken: string | undefined;
+    let generatedTokenHash: string | undefined;
+    let generatedTokenMask: string | undefined;
+
+    if (!this.getSecretsStatus().hasMcpToken) {
+      const gen = this.generateMcpToken();
+      generatedToken = gen.token;
+      generatedTokenHash = gen.tokenHash;
+      generatedTokenMask = gen.tokenMask;
+    }
+
+    repositoryStore.addLog({
+      level: 'info',
+      service: 'ConnectionsService',
+      message: `Conexão universal ativada (OAuth 2.1 + DCR + PKCE + Bearer, ${next.mcp.oauth.allowedRedirectHosts.length} hosts confiáveis, escrita=${next.mcp.allowFileWrite ? 'sim' : 'não'}).`,
+    });
+    repositoryStore.addMcpActivity({
+      tool: 'setup:quick_connect',
+      status: 'ok',
+      message: `Conexão automática ativada para ${next.mcp.oauth.allowedRedirectHosts.length} plataformas de IA.`,
+    });
+
+    return {
+      config: next,
+      secretsStatus: this.getSecretsStatus(),
+      mcpEndpointUrl: this.buildEndpointUrl(params.reqHost, params.proto),
+      oauthUrls: OAuthMcpService.buildDiscoveryUrls(params.reqHost, params.proto),
+      oauthClients: OAuthMcpService.listPublicClients(),
+      oauthSessions: OAuthMcpService.listPublicTokenSessions(),
+      availableRoots: [...AVAILABLE_MCP_ROOTS],
+      recentActivity: repositoryStore.getMcpActivity(35),
+      ...(generatedToken
+        ? { generatedToken, generatedTokenHash, generatedTokenMask }
+        : {}),
+    };
+  }
+
+  async runSelfTest(reqHost?: string, proto?: string): Promise<ConnectionSelfTestResult> {
+    const started = Date.now();
+    const cfg = this.getConfig().mcp;
+    const secrets = this.getSecretsStatus();
+    const urls = OAuthMcpService.buildDiscoveryUrls(reqHost, proto);
+    const checks: ConnectionSelfTestCheck[] = [];
+
+    checks.push({
+      id: 'mcp-enabled',
+      label: 'Servidor MCP ativo',
+      ok: cfg.enabled,
+      detail: cfg.enabled
+        ? `Ativo em ${this.buildEndpointUrl(reqHost, proto)}`
+        : 'Desativado — clique em "Ativar Conexão Universal".',
+    });
+
+    const prmValid =
+      /^https?:\/\//i.test(urls.protectedResourceMetadataUrl) &&
+      /^https?:\/\//i.test(urls.authorizationServerMetadataUrl) &&
+      /^https?:\/\//i.test(urls.authorizationEndpoint) &&
+      /^https?:\/\//i.test(urls.tokenEndpoint);
+    checks.push({
+      id: 'oauth-discovery',
+      label: 'Descoberta OAuth 2.1 (RFC 9728 / 8414)',
+      ok: cfg.oauth.enabled && prmValid,
+      detail:
+        cfg.oauth.enabled && prmValid
+          ? `OAuth pronto (${cfg.oauth.requirePkce ? 'PKCE S256 ativo' : 'PKCE opcional'})`
+          : 'OAuth 2.1 desativado ou URLs de descoberta inválidas.',
+    });
+
+    const hostCount = cfg.oauth.allowedRedirectHosts.length;
+    checks.push({
+      id: 'dcr-hosts',
+      label: 'Registro Dinâmico (DCR) e hosts confiáveis',
+      ok: cfg.oauth.enabled && cfg.oauth.allowDynamicRegistration && hostCount > 0,
+      detail:
+        cfg.oauth.enabled && cfg.oauth.allowDynamicRegistration && hostCount > 0
+          ? `${hostCount} plataformas de IA liberadas com registro automático.`
+          : 'Ative o Registro Dinâmico (DCR) e mantenha ao menos 1 host permitido.',
+    });
+
+    const oauthReady =
+      (cfg.authMode === 'oauth' || cfg.authMode === 'both') && cfg.oauth.enabled;
+    const bearerReady =
+      (cfg.authMode === 'bearer' || cfg.authMode === 'both') && secrets.hasMcpToken;
+    checks.push({
+      id: 'auth-ready',
+      label: 'Credenciais de autenticação prontas',
+      ok: oauthReady || bearerReady,
+      detail:
+        oauthReady && bearerReady
+          ? 'OAuth 2.1 e Bearer Token configurados e prontos.'
+          : oauthReady
+            ? 'OAuth 2.1 pronto (ChatGPT, Claude, Cursor, VS Code).'
+            : bearerReady
+              ? 'Bearer Token pronto para clientes IDE/cURL.'
+              : 'Nenhum método de autenticação disponível.',
+    });
+
+    let toolsCount = 0;
+    let probeOk = false;
+    let probeDetail = 'Falha ao sondar ferramentas MCP.';
+    try {
+      const initRes = await this.handleMcpJsonRpc({
+        jsonrpc: '2.0',
+        id: 'self-test-init',
+        method: 'initialize',
+        params: {
+          protocolVersion: MCP_PROTOCOL_VERSION,
+          capabilities: {},
+          clientInfo: { name: 'megastream-self-test', version: '1.0.0' },
+        },
+      });
+      const listRes = await this.handleMcpJsonRpc({
+        jsonrpc: '2.0',
+        id: 'self-test-tools',
+        method: 'tools/list',
+      });
+      const initPayload = initRes.payload as { result?: { serverInfo?: { name?: string } } } | null;
+      const listPayload = listRes.payload as { result?: { tools?: unknown[] } } | null;
+      const tools = Array.isArray(listPayload?.result?.tools) ? listPayload.result.tools : [];
+      toolsCount = tools.length;
+      probeOk = Boolean(initPayload?.result?.serverInfo?.name) && toolsCount > 0;
+      probeDetail = probeOk
+        ? `${toolsCount} ferramentas disponíveis (escrita ${cfg.allowFileWrite ? 'liberada' : 'bloqueada'}).`
+        : 'Handshake MCP não retornou ferramentas.';
+    } catch (err) {
+      probeDetail = err instanceof Error ? err.message : probeDetail;
+    }
+    checks.push({
+      id: 'mcp-probe',
+      label: 'Teste interno JSON-RPC (initialize + tools/list)',
+      ok: probeOk,
+      detail: probeDetail,
+    });
+
+    return {
+      overallOk: checks.every((c) => c.ok),
+      latencyMs: Date.now() - started,
+      checkedAt: new Date().toISOString(),
+      checks,
+      toolsCount,
     };
   }
 

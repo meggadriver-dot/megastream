@@ -940,6 +940,26 @@ export function createApiApp(): Express {
     );
   };
 
+  app.options('/api/mcp', (_req, res) => {
+    res.setHeader('Allow', 'GET, POST, DELETE, OPTIONS, HEAD');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS, HEAD');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-MCP-Token, Accept, Mcp-Session-Id'
+    );
+    res.status(204).end();
+  });
+
+  app.head('/api/mcp', (req, res) => {
+    const cfg = ConnectionsService.getConfig().mcp;
+    res.setHeader('Allow', 'GET, POST, DELETE, OPTIONS, HEAD');
+    if (cfg.enabled) {
+      setMcpWwwAuthenticate(req, res);
+      return res.status(200).end();
+    }
+    res.status(403).end();
+  });
+
   app.get('/api/mcp', (req, res) => {
     const cfg = ConnectionsService.getConfig().mcp;
     if (!cfg.enabled) {
@@ -952,21 +972,42 @@ export function createApiApp(): Express {
       setMcpWwwAuthenticate(req, res);
       return res.status(401).json({ error: auth.reason });
     }
+
+    const accept = typeof req.headers.accept === 'string' ? req.headers.accept : '';
+    if (accept.includes('text/event-stream')) {
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders?.();
+      res.write(': connected\n\n');
+      const keepAlive = setInterval(() => {
+        if (!res.writableEnded) {
+          res.write(': keep-alive\n\n');
+        }
+      }, 25_000);
+      req.on('close', () => {
+        clearInterval(keepAlive);
+      });
+      return;
+    }
+
     res.json({
       ok: true,
       name: 'megastream-project-mcp',
       protocolVersion: '2025-03-26',
-      transport: 'http-jsonrpc',
+      transport: 'streamable-http',
       authMethod: auth.method,
     });
   });
 
   app.post('/api/mcp', async (req, res) => {
     const cfg = ConnectionsService.getConfig().mcp;
+    const errId = Array.isArray(req.body) ? null : (req.body?.id ?? null);
     if (!cfg.enabled) {
       return res.status(403).json({
         jsonrpc: '2.0',
-        id: req.body?.id ?? null,
+        id: errId,
         error: { code: -32001, message: 'Servidor MCP desativado no painel administrativo.' },
       });
     }
@@ -977,15 +1018,39 @@ export function createApiApp(): Express {
       setMcpWwwAuthenticate(req, res);
       return res.status(401).json({
         jsonrpc: '2.0',
-        id: req.body?.id ?? null,
+        id: errId,
         error: { code: -32002, message: auth.reason },
       });
     }
-    const result = await ConnectionsService.handleMcpJsonRpc(req.body, {
+
+    const authContext = {
       method: auth.method,
       scopes: auth.scopes,
       clientName: auth.clientName,
-    });
+    };
+
+    if (Array.isArray(req.body)) {
+      if (req.body.length === 0 || req.body.length > 25) {
+        return res.status(400).json({
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32600, message: 'Lote JSON-RPC inválido (permitido entre 1 e 25 itens).' },
+        });
+      }
+      const responses: unknown[] = [];
+      for (const item of req.body) {
+        const result = await ConnectionsService.handleMcpJsonRpc(item, authContext);
+        if (result.payload !== null) {
+          responses.push(result.payload);
+        }
+      }
+      if (responses.length === 0) {
+        return res.status(202).end();
+      }
+      return res.status(200).json(responses);
+    }
+
+    const result = await ConnectionsService.handleMcpJsonRpc(req.body, authContext);
     if (result.payload === null) {
       return res.status(result.status).end();
     }
@@ -1020,6 +1085,26 @@ export function createApiApp(): Express {
       oauthSessions: OAuthMcpService.listPublicTokenSessions(),
       recentActivity: ConnectionsService.getRecentActivity(35),
     });
+  });
+
+  app.post('/api/admin/connections/quick-connect', requireAdmin, (req, res) => {
+    const allowWrite =
+      typeof req.body?.allowWrite === 'boolean' ? req.body.allowWrite : undefined;
+    const result = ConnectionsService.quickConnectSetup({
+      allowWrite,
+      reqHost: req.get('host'),
+      proto: req.protocol,
+    });
+    res.json(result);
+  });
+
+  app.post('/api/admin/connections/self-test', requireAdmin, async (req, res, next) => {
+    try {
+      const result = await ConnectionsService.runSelfTest(req.get('host'), req.protocol);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.post('/api/admin/connections/mcp/token', requireAdmin, (_req, res) => {

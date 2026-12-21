@@ -64,6 +64,7 @@ import type {
   AdminSystemSettingsResponse,
   AdminTab,
   ChannelCategory,
+  ConnectionSelfTestResult,
   CustomMediaItem,
   DiagnosticResult,
   FtpConnectionConfig,
@@ -1392,6 +1393,93 @@ export function AdminPage() {
       showError(err, 'Erro ao salvar conexões OAuth/MCP/FTP.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleQuickConnect = async (allowWrite: boolean): Promise<string | null> => {
+    setSaving(true);
+    try {
+      ensureVerifiedAdminSession();
+      const res = await apiRequest<
+        AdminConnectionsResponse & {
+          generatedToken?: string;
+          generatedTokenHash?: string;
+          generatedTokenMask?: string;
+        }
+      >('/api/admin/connections/quick-connect', {
+        method: 'POST',
+        body: JSON.stringify({ allowWrite }),
+      });
+
+      await setDoc(doc(db, 'integrationConnections', 'global'), {
+        mcp: {
+          enabled: res.config.mcp.enabled,
+          authMode: res.config.mcp.authMode,
+          oauth: {
+            enabled: res.config.mcp.oauth.enabled,
+            allowDynamicRegistration: res.config.mcp.oauth.allowDynamicRegistration,
+            requirePkce: res.config.mcp.oauth.requirePkce,
+            accessTokenTtlMinutes: res.config.mcp.oauth.accessTokenTtlMinutes,
+            allowedRedirectHosts: res.config.mcp.oauth.allowedRedirectHosts,
+            updatedAt: res.config.mcp.oauth.updatedAt,
+          },
+          allowFileRead: res.config.mcp.allowFileRead,
+          allowFileWrite: res.config.mcp.allowFileWrite,
+          allowFileDelete: res.config.mcp.allowFileDelete,
+          allowDirectoryList: res.config.mcp.allowDirectoryList,
+          allowedRoots: res.config.mcp.allowedRoots,
+          maxFileSizeKb: res.config.mcp.maxFileSizeKb,
+          updatedAt: res.config.mcp.updatedAt,
+        },
+        ftp: {
+          enabled: res.config.ftp.enabled,
+          protocol: res.config.ftp.protocol,
+          host: res.config.ftp.host,
+          port: res.config.ftp.port,
+          username: res.config.ftp.username,
+          remotePath: res.config.ftp.remotePath,
+          passive: res.config.ftp.passive,
+          rejectUnauthorized: res.config.ftp.rejectUnauthorized,
+          updatedAt: res.config.ftp.updatedAt,
+        },
+        updatedAt: serverTimestamp(),
+      });
+
+      if (res.generatedTokenHash && res.generatedTokenMask) {
+        await persistAdminSecretPatch({
+          mcpTokenHash: res.generatedTokenHash,
+          mcpTokenMask: res.generatedTokenMask,
+        });
+      }
+
+      setConnectionsConfig(res.config);
+      setConnectionsSecrets(res.secretsStatus);
+      setMcpEndpointUrl(res.mcpEndpointUrl);
+      if (res.oauthUrls) setOauthUrls(res.oauthUrls);
+      if (Array.isArray(res.oauthClients)) setOauthClients(res.oauthClients);
+      if (Array.isArray(res.oauthSessions)) setOauthSessions(res.oauthSessions);
+      setMcpActivity(res.recentActivity);
+      showFeedback(
+        `Conexão universal ativada para ${res.config.mcp.oauth.allowedRedirectHosts.length} plataformas de IA.`
+      );
+      return res.generatedToken ?? null;
+    } catch (err) {
+      showError(err, 'Erro ao ativar conexão universal.');
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSelfTestConnections = async (): Promise<ConnectionSelfTestResult | null> => {
+    try {
+      ensureVerifiedAdminSession();
+      return await apiRequest<ConnectionSelfTestResult>('/api/admin/connections/self-test', {
+        method: 'POST',
+      });
+    } catch (err) {
+      showError(err, 'Erro ao executar autoteste de conexões.');
+      return null;
     }
   };
 
@@ -2757,6 +2845,8 @@ export function AdminPage() {
                   saving={saving}
                   onChange={setConnectionsConfig}
                   onSave={handleSaveConnections}
+                  onQuickConnect={handleQuickConnect}
+                  onSelfTest={handleSelfTestConnections}
                   onClearFtpPassword={handleClearFtpPassword}
                   onGenerateMcpToken={handleGenerateMcpToken}
                   onRevokeMcpToken={handleRevokeMcpToken}

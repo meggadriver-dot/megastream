@@ -747,6 +747,21 @@ export interface AdminConnectionsResponse {
   recentActivity: McpActivityLogEntry[];
 }
 
+export interface ConnectionSelfTestCheck {
+  id: string;
+  label: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface ConnectionSelfTestResult {
+  overallOk: boolean;
+  latencyMs: number;
+  checkedAt: string;
+  checks: ConnectionSelfTestCheck[];
+  toolsCount: number;
+}
+
 export interface FtpRemoteEntry {
   name: string;
   type: 'file' | 'directory' | 'symlink' | 'other';

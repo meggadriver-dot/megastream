@@ -156,11 +156,26 @@ test('normalizeOAuthScopes enforces least privilege with server permissions', ()
 });
 
 test('buildMcpClientSnippets and maskTokenPreview format cleanly', () => {
-  const snippets = buildMcpClientSnippets('https://app.example.com/api/mcp', 'ms_mcp_demo');
+  const snippets = buildMcpClientSnippets('https://app.example.com/api/mcp', 'ms_mcp_secret_token');
   assert.match(snippets.cursorConfig, /https:\/\/app\.example\.com\/api\/mcp/);
   assert.match(snippets.claudeConfig, /mcp-remote/);
+  assert.match(snippets.vscodeConfig, /"type": "http"/);
+  assert.match(snippets.windsurfConfig, /serverUrl/);
+  assert.match(snippets.cursorDeepLink, /^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?/);
+  assert.match(snippets.vscodeDeepLink, /^vscode:mcp\/install\?/);
+  assert.equal(snippets.cursorDeepLink.includes('ms_mcp_secret_token'), false);
+  assert.equal(snippets.vscodeDeepLink.includes('ms_mcp_secret_token'), false);
   assert.match(snippets.curlCheck, /tools\/list/);
   assert.equal(maskTokenPreview('ms_mcp_1234567890abcd'), 'ms_mcp••••abcd');
   assert.equal(maskTokenPreview('short'), '••••••••');
   assert.equal(maskTokenPreview(''), '');
+});
+
+test('universal AI redirect host presets allow major AI platforms and stay within cap', () => {
+  assert.equal(isValidOAuthRedirectUri('https://chat.openai.com/aip/plugin/oauth/callback').valid, true);
+  assert.equal(isValidOAuthRedirectUri('https://windsurf.com/oauth/callback').valid, true);
+  assert.equal(isValidOAuthRedirectUri('https://gemini.google.com/oauth/cb').valid, true);
+  assert.equal(isValidOAuthRedirectUri('https://www.perplexity.ai/mcp/callback').valid, true);
+  assert.equal(isValidOAuthRedirectUri('https://app.zapier.com/oauth/callback').valid, true);
+  assert.equal(isValidOAuthRedirectUri('https://evil-attacker.com/cb').valid, false);
 });
