@@ -10,6 +10,22 @@
   },
   "rewrites": [
     {
+      "source": "/.well-known/(.*)",
+      "destination": "/api/index?__root=well-known/$1"
+    },
+    {
+      "source": "/oauth/register",
+      "destination": "/api/index?__root=oauth/register"
+    },
+    {
+      "source": "/oauth/token",
+      "destination": "/api/index?__root=oauth/token"
+    },
+    {
+      "source": "/oauth/revoke",
+      "destination": "/api/index?__root=oauth/revoke"
+    },
+    {
       "source": "/api",
       "destination": "/api/index"
     },
@@ -18,7 +34,7 @@
       "destination": "/api/index?__path=$1"
     },
     {
-      "source": "/((?!api(?:/|$)).*)",
+      "source": "/((?!api(?:/|$)|\\.well-known/|oauth/(?:register|token|revoke)(?:/|$)).*)",
       "destination": "/index.html"
     }
   ]

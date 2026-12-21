@@ -851,8 +851,25 @@ export function createApiApp(): Express {
   // --- OAuth 2.1 Discovery & Endpoints for Remote MCP (ChatGPT, Claude, etc.) ---
   const setDiscoveryHeaders = (res: express.Response) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
     res.setHeader('Cache-Control', 'no-store');
   };
+
+  const oauthDiscoveryPaths = [
+    '/.well-known/oauth-protected-resource',
+    '/.well-known/oauth-protected-resource/api/mcp',
+    '/.well-known/oauth-authorization-server',
+    '/.well-known/oauth-authorization-server/api/mcp',
+    '/.well-known/openid-configuration',
+    '/.well-known/openid-configuration/api/mcp',
+  ];
+  for (const p of oauthDiscoveryPaths) {
+    app.options(p, (_req, res) => {
+      setDiscoveryHeaders(res);
+      res.status(204).end();
+    });
+  }
 
   app.get('/.well-known/oauth-protected-resource', (req, res) => {
     setDiscoveryHeaders(res);
@@ -866,19 +883,34 @@ export function createApiApp(): Express {
     setDiscoveryHeaders(res);
     res.json(OAuthMcpService.getAuthorizationServerMetadata(req.get('host'), req.protocol));
   });
+  app.get('/.well-known/oauth-authorization-server/api/mcp', (req, res) => {
+    setDiscoveryHeaders(res);
+    res.json(OAuthMcpService.getAuthorizationServerMetadata(req.get('host'), req.protocol));
+  });
   app.get('/.well-known/openid-configuration', (req, res) => {
     setDiscoveryHeaders(res);
     res.json(OAuthMcpService.getAuthorizationServerMetadata(req.get('host'), req.protocol));
   });
+  app.get('/.well-known/openid-configuration/api/mcp', (req, res) => {
+    setDiscoveryHeaders(res);
+    res.json(OAuthMcpService.getAuthorizationServerMetadata(req.get('host'), req.protocol));
+  });
+
+  for (const p of ['/oauth/register', '/oauth/token', '/oauth/revoke']) {
+    app.options(p, (_req, res) => {
+      setDiscoveryHeaders(res);
+      res.status(204).end();
+    });
+  }
 
   app.post('/oauth/register', rateLimitMiddleware(30, 60_000), (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
+    setDiscoveryHeaders(res);
     const result = OAuthMcpService.registerDynamicClient((req.body ?? {}) as Record<string, unknown>);
     res.status(result.status).json(result.payload);
   });
 
   app.post('/oauth/token', rateLimitMiddleware(60, 60_000), (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
+    setDiscoveryHeaders(res);
     res.setHeader('Pragma', 'no-cache');
     const result = OAuthMcpService.exchangeToken(
       (req.body ?? {}) as Record<string, unknown>,
@@ -888,7 +920,7 @@ export function createApiApp(): Express {
   });
 
   app.post('/oauth/revoke', rateLimitMiddleware(60, 60_000), (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
+    setDiscoveryHeaders(res);
     const result = OAuthMcpService.revokeToken(
       (req.body ?? {}) as Record<string, unknown>,
       req.headers.authorization
@@ -934,6 +966,8 @@ export function createApiApp(): Express {
   // --- External AI Connections: MCP Server & FTP/FTPS ---
   const setMcpWwwAuthenticate = (req: express.Request, res: express.Response) => {
     const urls = OAuthMcpService.buildDiscoveryUrls(req.get('host'), req.protocol);
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Expose-Headers', 'WWW-Authenticate, Mcp-Session-Id');
     res.setHeader(
       'WWW-Authenticate',
       `Bearer resource_metadata="${urls.protectedResourceMetadataUrl}"`
@@ -941,6 +975,8 @@ export function createApiApp(): Express {
   };
 
   app.options('/api/mcp', (_req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Expose-Headers', 'WWW-Authenticate, Mcp-Session-Id');
     res.setHeader('Allow', 'GET, POST, DELETE, OPTIONS, HEAD');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS, HEAD');
     res.setHeader(

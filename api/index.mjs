@@ -1120,13 +1120,13 @@ function buildCustomEmbedUrl(params) {
   const cleanYear = encodeURIComponent((params.releaseYear || "").trim().slice(0, 4));
   return cleanTemplate.replace(/\{tmdbId\}|\{tmdb_id\}|\{TMDB_ID\}|\{id\}/g, String(validId)).replace(/\{imdbId\}|\{imdb_id\}|\{IMDB_ID\}/g, imdb).replace(/\{title\}|\{TITLE\}|\{query\}|\{QUERY\}/g, encodedTitle).replace(/\{year\}|\{YEAR\}/g, cleanYear).replace(/\{season\}|\{SEASON\}|\{temporada\}/g, String(season)).replace(/\{episode\}|\{EPISODE\}|\{episodio\}|\{episódio\}/g, String(episode)).replace(/\{player\}/g, encodeURIComponent(player)).replace(/\{color\}/g, color).replace(/\{type\}/g, params.mediaType === "tv" ? "tv" : "movie");
 }
-function buildTmdbImageUrl(path5, size = "w500", baseUrl = "https://image.tmdb.org/t/p/") {
-  if (!path5) return null;
-  if (path5.startsWith("http://") || path5.startsWith("https://") || path5.startsWith("/src/") || path5.startsWith("/assets/")) {
-    return path5;
+function buildTmdbImageUrl(path6, size = "w500", baseUrl = "https://image.tmdb.org/t/p/") {
+  if (!path6) return null;
+  if (path6.startsWith("http://") || path6.startsWith("https://") || path6.startsWith("/src/") || path6.startsWith("/assets/")) {
+    return path6;
   }
   const normalizedBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
-  const normalizedPath = path5.startsWith("/") ? path5 : `/${path5}`;
+  const normalizedPath = path6.startsWith("/") ? path6 : `/${path6}`;
   return `${normalizedBase}${size}${normalizedPath}`;
 }
 function buildOrderedSourceCascade(cfg, params) {
@@ -1708,6 +1708,428 @@ function sanitizeSecretToken(raw, maxLength = 500) {
   return raw.replace(/[\r\n\t\s]+/g, "").slice(0, maxLength);
 }
 
+// shared/integrationsUtils.ts
+var AVAILABLE_MCP_ROOTS = ["src", "shared", "server", "public"];
+var SUPPORTED_MCP_OAUTH_SCOPES = [
+  "mcp:read",
+  "mcp:write",
+  "mcp:delete"
+];
+var DEFAULT_OAUTH_REDIRECT_HOSTS = [
+  "chatgpt.com",
+  "openai.com",
+  "claude.ai",
+  "claude.com",
+  "anthropic.com",
+  "gemini.google.com",
+  "aistudio.google.com",
+  "cursor.sh",
+  "cursor.com",
+  "vscode.dev",
+  "insiders.vscode.dev",
+  "github.dev",
+  "windsurf.com",
+  "codeium.com",
+  "raycast.com",
+  "perplexity.ai",
+  "poe.com",
+  "manus.im",
+  "replit.com",
+  "smithery.ai",
+  "glama.ai",
+  "zapier.com",
+  "make.com",
+  "n8n.cloud",
+  "pipedream.com",
+  "mcp.run",
+  "localhost",
+  "127.0.0.1"
+];
+var ALLOWED_ROOT_CONFIG_FILES = [
+  "index.html",
+  "package.json",
+  "README.md",
+  "tsconfig.json",
+  "vite.config.ts",
+  "eslint.config.mjs",
+  ".env.example"
+];
+var MCP_READONLY_ROOT_FILES = [".env.example"];
+var BLOCKED_DIR_SEGMENTS = /* @__PURE__ */ new Set([
+  "node_modules",
+  ".git",
+  ".playwright-cli",
+  ".aistudio",
+  "dist"
+]);
+var DEFAULT_OAUTH_CONFIG = {
+  enabled: true,
+  allowDynamicRegistration: true,
+  requirePkce: true,
+  accessTokenTtlMinutes: 60,
+  allowedRedirectHosts: [...DEFAULT_OAUTH_REDIRECT_HOSTS],
+  updatedAt: "2026-01-01T00:00:00.000Z"
+};
+var DEFAULT_MCP_CONFIG = {
+  enabled: false,
+  authMode: "both",
+  oauth: { ...DEFAULT_OAUTH_CONFIG, allowedRedirectHosts: [...DEFAULT_OAUTH_REDIRECT_HOSTS] },
+  allowFileRead: true,
+  allowFileWrite: false,
+  allowFileDelete: false,
+  allowDirectoryList: true,
+  allowedRoots: ["src", "shared", "server", "public"],
+  maxFileSizeKb: 512,
+  updatedAt: "2026-01-01T00:00:00.000Z"
+};
+var DEFAULT_FTP_CONFIG = {
+  enabled: false,
+  protocol: "ftps",
+  host: "",
+  port: 21,
+  username: "",
+  remotePath: "/public_html",
+  passive: true,
+  rejectUnauthorized: true,
+  updatedAt: "2026-01-01T00:00:00.000Z"
+};
+var DEFAULT_CONNECTIONS_CONFIG = {
+  mcp: { ...DEFAULT_MCP_CONFIG },
+  ftp: { ...DEFAULT_FTP_CONFIG },
+  updatedAt: "2026-01-01T00:00:00.000Z"
+};
+function clampIntLocal(value, min, max, fallback) {
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(num)));
+}
+function sanitizeAllowedRoots(input, fallback) {
+  if (!Array.isArray(input)) return [...fallback];
+  const valid = new Set(AVAILABLE_MCP_ROOTS);
+  const cleaned = [];
+  for (const raw of input) {
+    if (typeof raw !== "string") continue;
+    const item = raw.trim().toLowerCase();
+    if (valid.has(item) && !cleaned.includes(item)) {
+      cleaned.push(item);
+    }
+  }
+  return cleaned.length > 0 ? cleaned.slice(0, 10) : [...fallback];
+}
+function sanitizeFtpHost(raw) {
+  if (typeof raw !== "string") return "";
+  let host = raw.trim().toLowerCase();
+  if (!host) return "";
+  host = host.replace(/^(?:ftps?|https?|sftp):\/\//i, "");
+  host = host.split("/")[0] ?? "";
+  host = host.split(":")[0] ?? "";
+  if (!/^[a-z0-9.-]{1,253}$/.test(host)) return "";
+  if (host.startsWith(".") || host.endsWith(".") || host.includes("..")) return "";
+  return host;
+}
+function sanitizeRemotePath(raw, fallback = "/") {
+  if (typeof raw !== "string") return fallback;
+  const normalized = raw.replace(/\\/g, "/").replace(/\0/g, "").trim();
+  if (!normalized) return fallback;
+  const segments = normalized.split("/").filter(Boolean);
+  for (const seg of segments) {
+    if (seg === "." || seg === "..") {
+      return fallback;
+    }
+  }
+  const joined = `/${segments.join("/")}`.slice(0, 300);
+  return joined || "/";
+}
+function sanitizeRelativeWorkspacePath(raw) {
+  if (typeof raw !== "string") return null;
+  if (raw.includes("\0")) return null;
+  const trimmed = raw.replace(/\\/g, "/").trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/") || /^[a-zA-Z]:/.test(trimmed)) return null;
+  const rawParts = trimmed.split("/");
+  const parts = [];
+  for (const part of rawParts) {
+    if (!part || part === ".") continue;
+    if (part === "..") return null;
+    if (part.includes("\r") || part.includes("\n")) return null;
+    parts.push(part);
+  }
+  if (parts.length === 0) return null;
+  return parts.join("/").slice(0, 300);
+}
+function isSensitiveWorkspacePath(relPath) {
+  const clean = relPath.replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
+  const segments = clean.split("/").filter(Boolean);
+  if (segments.length === 0) return true;
+  for (const seg of segments) {
+    if (BLOCKED_DIR_SEGMENTS.has(seg)) return true;
+  }
+  const base = segments[segments.length - 1] ?? "";
+  if (base === ".env" || base.startsWith(".env.") && base !== ".env.example") {
+    return true;
+  }
+  if (base === ".megastream-store.json" || base === "firebase-applet-config.json" || base === "firestore.rules" || base === "draft_firestore.rules") {
+    return true;
+  }
+  if (/\.(?:pem|key|p12|pfx|crt|cer|der)$/i.test(base)) {
+    return true;
+  }
+  if (/service[-_]?account.*\.json$/i.test(base) || /secret/i.test(base)) {
+    return true;
+  }
+  return false;
+}
+function isWorkspacePathAllowed(rawPath, allowedRoots, mode = "read") {
+  const normalized = sanitizeRelativeWorkspacePath(rawPath);
+  if (!normalized) {
+    return {
+      allowed: false,
+      normalizedPath: null,
+      reason: "Caminho relativo inv\xE1lido ou fora do diret\xF3rio do projeto."
+    };
+  }
+  const segments = normalized.split("/");
+  const top = segments[0]?.toLowerCase() ?? "";
+  if (mode === "ftp_push" && top === "dist") {
+    const base = segments[segments.length - 1]?.toLowerCase() ?? "";
+    if (base.startsWith(".env") || /\.(?:pem|key|p12|pfx)$/i.test(base)) {
+      return {
+        allowed: false,
+        normalizedPath: null,
+        reason: "Arquivo sens\xEDvel bloqueado por seguran\xE7a."
+      };
+    }
+    return { allowed: true, normalizedPath: normalized };
+  }
+  if (isSensitiveWorkspacePath(normalized)) {
+    return {
+      allowed: false,
+      normalizedPath: null,
+      reason: "Arquivo ou pasta protegida por seguran\xE7a (.env, credenciais, node_modules, etc.)."
+    };
+  }
+  const allowedRootSet = new Set(allowedRoots.map((r) => r.toLowerCase()));
+  if (segments.length === 1) {
+    const fileLower = segments[0].toLowerCase();
+    const isAllowedRootFile = ALLOWED_ROOT_CONFIG_FILES.some(
+      (f) => f.toLowerCase() === fileLower
+    );
+    if (!isAllowedRootFile) {
+      return {
+        allowed: false,
+        normalizedPath: null,
+        reason: "Este arquivo na raiz n\xE3o est\xE1 na lista permitida para acesso externo."
+      };
+    }
+    if ((mode === "write" || mode === "delete") && MCP_READONLY_ROOT_FILES.some((f) => f.toLowerCase() === fileLower)) {
+      return {
+        allowed: false,
+        normalizedPath: null,
+        reason: "Este arquivo de refer\xEAncia \xE9 somente leitura."
+      };
+    }
+    if (mode === "delete") {
+      return {
+        allowed: false,
+        normalizedPath: null,
+        reason: "Arquivos principais da raiz n\xE3o podem ser exclu\xEDdos via MCP."
+      };
+    }
+    return { allowed: true, normalizedPath: normalized };
+  }
+  if (!allowedRootSet.has(top)) {
+    return {
+      allowed: false,
+      normalizedPath: null,
+      reason: `A pasta "${segments[0]}" n\xE3o est\xE1 habilitada nas ra\xEDzes permitidas.`
+    };
+  }
+  return { allowed: true, normalizedPath: normalized };
+}
+function isBlockedOutboundHost(hostOrIp) {
+  const clean = hostOrIp.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!clean) return true;
+  if (clean === "localhost" || clean === "localhost.localdomain" || clean.endsWith(".local") || clean.endsWith(".internal") || clean === "metadata.google.internal" || clean === "::1" || clean === "0:0:0:0:0:0:0:1" || clean === "::" || clean === "0.0.0.0") {
+    return true;
+  }
+  const ipv4Match = clean.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const a = Number(ipv4Match[1]);
+    const b = Number(ipv4Match[2]);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+  }
+  if (clean.startsWith("::ffff:")) {
+    const mapped = clean.slice("::ffff:".length);
+    return isBlockedOutboundHost(mapped);
+  }
+  if (clean.startsWith("fc") || clean.startsWith("fd") || clean.startsWith("fe80:")) {
+    return true;
+  }
+  return false;
+}
+function sanitizeAllowedRedirectHosts(input, fallback = DEFAULT_OAUTH_REDIRECT_HOSTS) {
+  if (!Array.isArray(input)) return [...fallback];
+  const cleaned = [];
+  for (const raw of input) {
+    if (typeof raw !== "string") continue;
+    let host = raw.trim().toLowerCase();
+    host = host.replace(/^https?:\/\//i, "").split("/")[0] ?? "";
+    host = host.replace(/:\d+$/, "").trim();
+    if (!host) continue;
+    if (host.startsWith("*.")) host = host.slice(2);
+    if (!/^[a-z0-9.-]{1,253}$/.test(host)) continue;
+    if (host.startsWith(".") || host.endsWith(".") || host.includes("..")) continue;
+    if (!cleaned.includes(host)) cleaned.push(host);
+    if (cleaned.length >= 30) break;
+  }
+  return cleaned.length > 0 ? cleaned : [...fallback];
+}
+function isHostInRedirectAllowlist(hostname, allowlist) {
+  const host = hostname.trim().toLowerCase();
+  if (!host) return false;
+  for (const rawAllowed of allowlist) {
+    const allowed = rawAllowed.trim().toLowerCase();
+    if (!allowed) continue;
+    if (host === allowed) return true;
+    if (allowed !== "localhost" && allowed !== "127.0.0.1" && host.endsWith(`.${allowed}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+function isValidOAuthRedirectUri(rawUri, allowedHosts = DEFAULT_OAUTH_REDIRECT_HOSTS) {
+  if (typeof rawUri !== "string") {
+    return { valid: false, reason: "URI de redirecionamento ausente." };
+  }
+  const trimmed = rawUri.trim();
+  if (!trimmed || trimmed.length > 600 || trimmed.includes("#") || trimmed.includes("*")) {
+    return { valid: false, reason: "URI de redirecionamento inv\xE1lida (fragmentos ou curingas n\xE3o s\xE3o permitidos)." };
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { valid: false, reason: "Formato de URI de redirecionamento inv\xE1lido." };
+  }
+  const host = parsed.hostname.toLowerCase();
+  const isLoopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLoopback)) {
+    return { valid: false, reason: "A URI de redirecionamento deve usar HTTPS (ou HTTP apenas em localhost/127.0.0.1)." };
+  }
+  if (parsed.username || parsed.password) {
+    return { valid: false, reason: "Credenciais embutidas na URI n\xE3o s\xE3o permitidas." };
+  }
+  const hostCheck = host === "[::1]" ? "127.0.0.1" : host;
+  if (!isHostInRedirectAllowlist(hostCheck, allowedHosts)) {
+    return {
+      valid: false,
+      reason: `Dom\xEDnio de redirecionamento "${host}" n\xE3o est\xE1 na lista permitida (allowedRedirectHosts).`
+    };
+  }
+  return { valid: true, normalized: parsed.toString(), hostname: host };
+}
+function normalizeOAuthScopes(rawScope, mcpCfg) {
+  const parts = [];
+  if (Array.isArray(rawScope)) {
+    for (const item of rawScope) {
+      if (typeof item === "string") parts.push(item.trim().toLowerCase());
+    }
+  } else if (typeof rawScope === "string") {
+    for (const item of rawScope.split(/[\s,]+/)) {
+      if (item.trim()) parts.push(item.trim().toLowerCase());
+    }
+  }
+  const requested = /* @__PURE__ */ new Set();
+  for (const p of parts) {
+    if (p === "mcp:read" || p === "read") requested.add("mcp:read");
+    if (p === "mcp:write" || p === "write") requested.add("mcp:write");
+    if (p === "mcp:delete" || p === "delete") requested.add("mcp:delete");
+    if (p === "mcp:*" || p === "all") {
+      requested.add("mcp:read");
+      requested.add("mcp:write");
+      requested.add("mcp:delete");
+    }
+  }
+  if (requested.size === 0) {
+    requested.add("mcp:read");
+    if (mcpCfg?.allowFileWrite) requested.add("mcp:write");
+    if (mcpCfg?.allowFileDelete) requested.add("mcp:delete");
+  }
+  const allowed = [];
+  if (requested.has("mcp:read")) {
+    allowed.push("mcp:read");
+  }
+  if (requested.has("mcp:write") && (!mcpCfg || mcpCfg.allowFileWrite)) {
+    allowed.push("mcp:write");
+  }
+  if (requested.has("mcp:delete") && (!mcpCfg || mcpCfg.allowFileDelete)) {
+    allowed.push("mcp:delete");
+  }
+  return allowed.length > 0 ? allowed : ["mcp:read"];
+}
+function sanitizeOAuthConfig(input, current = DEFAULT_OAUTH_CONFIG) {
+  const src = input ?? {};
+  return {
+    enabled: typeof src.enabled === "boolean" ? src.enabled : current.enabled,
+    allowDynamicRegistration: typeof src.allowDynamicRegistration === "boolean" ? src.allowDynamicRegistration : current.allowDynamicRegistration,
+    requirePkce: typeof src.requirePkce === "boolean" ? src.requirePkce : current.requirePkce,
+    accessTokenTtlMinutes: src.accessTokenTtlMinutes !== void 0 ? clampIntLocal(src.accessTokenTtlMinutes, 5, 1440, current.accessTokenTtlMinutes) : current.accessTokenTtlMinutes,
+    allowedRedirectHosts: src.allowedRedirectHosts !== void 0 ? sanitizeAllowedRedirectHosts(src.allowedRedirectHosts, current.allowedRedirectHosts) : [...current.allowedRedirectHosts],
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function sanitizeMcpConfig(input, current = DEFAULT_MCP_CONFIG) {
+  const src = input ?? {};
+  const authMode = src.authMode === "oauth" || src.authMode === "bearer" || src.authMode === "both" ? src.authMode : current.authMode ?? "both";
+  return {
+    enabled: typeof src.enabled === "boolean" ? src.enabled : current.enabled,
+    authMode,
+    oauth: sanitizeOAuthConfig(src.oauth, current.oauth ?? DEFAULT_OAUTH_CONFIG),
+    allowFileRead: typeof src.allowFileRead === "boolean" ? src.allowFileRead : current.allowFileRead,
+    allowFileWrite: typeof src.allowFileWrite === "boolean" ? src.allowFileWrite : current.allowFileWrite,
+    allowFileDelete: typeof src.allowFileDelete === "boolean" ? src.allowFileDelete : current.allowFileDelete,
+    allowDirectoryList: typeof src.allowDirectoryList === "boolean" ? src.allowDirectoryList : current.allowDirectoryList,
+    allowedRoots: src.allowedRoots !== void 0 ? sanitizeAllowedRoots(src.allowedRoots, current.allowedRoots) : [...current.allowedRoots],
+    maxFileSizeKb: src.maxFileSizeKb !== void 0 ? clampIntLocal(src.maxFileSizeKb, 16, 2048, current.maxFileSizeKb) : current.maxFileSizeKb,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function sanitizeFtpConfig(input, current = DEFAULT_FTP_CONFIG) {
+  const src = input ?? {};
+  const protocol = src.protocol === "ftp" || src.protocol === "ftps" ? src.protocol : current.protocol;
+  return {
+    enabled: typeof src.enabled === "boolean" ? src.enabled : current.enabled,
+    protocol,
+    host: src.host !== void 0 ? sanitizeFtpHost(src.host) : current.host,
+    port: src.port !== void 0 ? clampIntLocal(src.port, 1, 65535, current.port) : current.port,
+    username: typeof src.username === "string" ? src.username.replace(/[\r\n\0]+/g, "").trim().slice(0, 120) : current.username,
+    remotePath: src.remotePath !== void 0 ? sanitizeRemotePath(src.remotePath, current.remotePath) : current.remotePath,
+    passive: typeof src.passive === "boolean" ? src.passive : current.passive,
+    rejectUnauthorized: typeof src.rejectUnauthorized === "boolean" ? src.rejectUnauthorized : current.rejectUnauthorized,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function sanitizeConnectionsConfig(input, current = DEFAULT_CONNECTIONS_CONFIG) {
+  const src = input ?? {};
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  return {
+    mcp: sanitizeMcpConfig(src.mcp, current.mcp),
+    ftp: sanitizeFtpConfig(src.ftp, current.ftp),
+    updatedAt: now
+  };
+}
+function maskTokenPreview(value) {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (!trimmed) return "";
+  if (trimmed.length <= 8) return "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+  return `${trimmed.slice(0, 6)}\u2022\u2022\u2022\u2022${trimmed.slice(-4)}`;
+}
+
 // server/repositories/interfaces.ts
 var DATA_FILE = process.env.VERCEL ? "/tmp/.megastream-store.json" : path3.resolve(process.cwd(), ".megastream-store.json");
 var JsonRepositoryStore = class {
@@ -1887,6 +2309,123 @@ var JsonRepositoryStore = class {
     this.state.adminSecrets = secrets;
     this.save();
     return secrets;
+  }
+  getConnectionsConfig() {
+    const stored = this.state.connectionsConfig;
+    if (!stored) {
+      return {
+        mcp: {
+          ...DEFAULT_CONNECTIONS_CONFIG.mcp,
+          oauth: {
+            ...DEFAULT_OAUTH_CONFIG,
+            allowedRedirectHosts: [...DEFAULT_OAUTH_CONFIG.allowedRedirectHosts]
+          },
+          allowedRoots: [...DEFAULT_CONNECTIONS_CONFIG.mcp.allowedRoots]
+        },
+        ftp: { ...DEFAULT_CONNECTIONS_CONFIG.ftp },
+        updatedAt: DEFAULT_CONNECTIONS_CONFIG.updatedAt
+      };
+    }
+    return {
+      ...stored,
+      mcp: {
+        ...DEFAULT_CONNECTIONS_CONFIG.mcp,
+        ...stored.mcp,
+        authMode: stored.mcp?.authMode ?? "both",
+        oauth: {
+          ...DEFAULT_OAUTH_CONFIG,
+          ...stored.mcp?.oauth ?? {},
+          allowedRedirectHosts: Array.isArray(stored.mcp?.oauth?.allowedRedirectHosts) ? [...stored.mcp.oauth.allowedRedirectHosts] : [...DEFAULT_OAUTH_CONFIG.allowedRedirectHosts]
+        },
+        allowedRoots: Array.isArray(stored.mcp?.allowedRoots) ? [...stored.mcp.allowedRoots] : [...DEFAULT_CONNECTIONS_CONFIG.mcp.allowedRoots]
+      },
+      ftp: { ...DEFAULT_CONNECTIONS_CONFIG.ftp, ...stored.ftp ?? {} }
+    };
+  }
+  saveConnectionsConfig(config) {
+    this.state.connectionsConfig = config;
+    this.save();
+    return config;
+  }
+  addMcpActivity(entry) {
+    const item = {
+      id: `mcp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+      ...entry
+    };
+    this.state.mcpActivity = [item, ...this.state.mcpActivity ?? []].slice(0, 80);
+    this.save();
+    return item;
+  }
+  getMcpActivity(limit = 40) {
+    return (this.state.mcpActivity ?? []).slice(0, limit);
+  }
+  getOAuthClients() {
+    return [...this.state.oauthClients ?? []];
+  }
+  upsertOAuthClient(client) {
+    const list = this.state.oauthClients ?? [];
+    const idx = list.findIndex((c) => c.clientId === client.clientId);
+    if (idx >= 0) {
+      const next = [...list];
+      next[idx] = client;
+      this.state.oauthClients = next;
+    } else {
+      this.state.oauthClients = [client, ...list].slice(0, 60);
+    }
+    this.save();
+    return client;
+  }
+  deleteOAuthClient(clientId) {
+    const list = this.state.oauthClients ?? [];
+    const next = list.filter((c) => c.clientId !== clientId);
+    const removed = next.length !== list.length;
+    if (removed) {
+      this.state.oauthClients = next;
+      this.save();
+    }
+    return removed;
+  }
+  getOAuthTokens() {
+    const now = Date.now();
+    const list = this.state.oauthTokens ?? [];
+    return list.filter((t) => {
+      const exp = Date.parse(t.refreshExpiresAt);
+      return Number.isFinite(exp) && exp > now;
+    });
+  }
+  upsertOAuthToken(session) {
+    const list = this.getOAuthTokens();
+    const idx = list.findIndex((t) => t.id === session.id);
+    if (idx >= 0) {
+      const next = [...list];
+      next[idx] = session;
+      this.state.oauthTokens = next;
+    } else {
+      this.state.oauthTokens = [session, ...list].slice(0, 80);
+    }
+    this.save();
+    return session;
+  }
+  deleteOAuthToken(id) {
+    const list = this.state.oauthTokens ?? [];
+    const next = list.filter((t) => t.id !== id);
+    const removed = next.length !== list.length;
+    if (removed) {
+      this.state.oauthTokens = next;
+      this.save();
+    }
+    return removed;
+  }
+  deleteOAuthTokensByClient(clientId) {
+    const list = this.state.oauthTokens ?? [];
+    const next = list.filter((t) => t.clientId !== clientId);
+    const count = list.length - next.length;
+    if (count > 0) {
+      this.state.oauthTokens = next;
+      this.save();
+    }
+    return count;
   }
   getCustomCatalog() {
     return Object.values(this.state.customCatalog ?? {}).sort(
@@ -6538,11 +7077,11 @@ var StreamResolverServiceImpl = class {
     params.signal.addEventListener("abort", onParentAbort, { once: true });
     try {
       const buildBuzzMirrorUrls = (id) => {
-        const path5 = params.mediaType === "tv" ? `/embed/tv/${id}/${params.season ?? 1}/${params.episode ?? 1}` : `/embed/movie/${id}`;
+        const path6 = params.mediaType === "tv" ? `/embed/tv/${id}/${params.season ?? 1}/${params.episode ?? 1}` : `/embed/movie/${id}`;
         return [
-          `https://vidsrc.buzz${path5}`,
-          `https://videm.buzz${path5}`,
-          `https://videm.cc${path5}`
+          `https://vidsrc.buzz${path6}`,
+          `https://videm.buzz${path6}`,
+          `https://videm.cc${path6}`
         ];
       };
       const [vidsrcUrl, videmBuzzUrl, videmCcUrl] = buildBuzzMirrorUrls(params.tmdbId);
@@ -11678,15 +12217,15 @@ var TMDBServiceImpl = class {
       source: "tmdb"
     };
   }
-  async getGenres(mediaType) {
+  async getGenres(mediaType, locale) {
     await SystemSettingsService.ensureHydrated();
     if (!this.isConfigured()) {
       return mediaType === "movie" ? DEMO_MOVIE_GENRES : DEMO_TV_GENRES;
     }
-    const res = await this.request(`/genre/${mediaType}/list`);
+    const res = await this.request(`/genre/${mediaType}/list`, { language: locale });
     return res.genres ?? [];
   }
-  async getMovieList(category, page = 1) {
+  async getMovieList(category, page = 1, locale) {
     await SystemSettingsService.ensureHydrated();
     if (!this.isConfigured()) {
       const subset = filterAndSortMedia(this.getDemoOrCustomBaseCatalog(), {
@@ -11698,7 +12237,7 @@ var TMDBServiceImpl = class {
       return { ...subset, source: "demo", demoMode: true };
     }
     await this.ensureImageConfig();
-    const res = await this.request(`/movie/${category}`, { page });
+    const res = await this.request(`/movie/${category}`, { page, language: locale });
     return {
       items: deduplicateMediaByTmdbId((res.results ?? []).map((r) => this.mapMedia(r, "movie"))),
       page: res.page ?? page,
@@ -11708,7 +12247,7 @@ var TMDBServiceImpl = class {
       demoMode: false
     };
   }
-  async getSeriesList(category, page = 1) {
+  async getSeriesList(category, page = 1, locale) {
     await SystemSettingsService.ensureHydrated();
     if (!this.isConfigured()) {
       const subset = filterAndSortMedia(this.getDemoOrCustomBaseCatalog(), {
@@ -11720,7 +12259,7 @@ var TMDBServiceImpl = class {
       return { ...subset, source: "demo", demoMode: true };
     }
     await this.ensureImageConfig();
-    const res = await this.request(`/tv/${category}`, { page });
+    const res = await this.request(`/tv/${category}`, { page, language: locale });
     return {
       items: deduplicateMediaByTmdbId((res.results ?? []).map((r) => this.mapMedia(r, "tv"))),
       page: res.page ?? page,
@@ -11730,7 +12269,7 @@ var TMDBServiceImpl = class {
       demoMode: false
     };
   }
-  async getTrending(page = 1) {
+  async getTrending(page = 1, locale) {
     await SystemSettingsService.ensureHydrated();
     if (!this.isConfigured()) {
       const subset = filterAndSortMedia(this.getDemoOrCustomBaseCatalog(), {
@@ -11741,7 +12280,7 @@ var TMDBServiceImpl = class {
       return { ...subset, source: "demo", demoMode: true };
     }
     await this.ensureImageConfig();
-    const res = await this.request("/trending/all/week", { page });
+    const res = await this.request("/trending/all/week", { page, language: locale });
     const valid = (res.results ?? []).filter((r) => r.media_type === "movie" || r.media_type === "tv");
     return {
       items: deduplicateMediaByTmdbId(valid.map((r) => this.mapMedia(r))),
@@ -11752,8 +12291,8 @@ var TMDBServiceImpl = class {
       demoMode: false
     };
   }
-  async getAllGenres() {
-    const [movie, tv] = await Promise.all([this.getGenres("movie"), this.getGenres("tv")]);
+  async getAllGenres(locale) {
+    const [movie, tv] = await Promise.all([this.getGenres("movie", locale), this.getGenres("tv", locale)]);
     return {
       movie,
       tv,
@@ -11773,7 +12312,7 @@ var TMDBServiceImpl = class {
     }
     await this.ensureImageConfig();
     if (params.query && params.query.trim().length > 0) {
-      return this.search(params.query.trim(), params.mediaType, page, params.year ?? null);
+      return this.search(params.query.trim(), params.mediaType, page, params.year ?? null, params.locale);
     }
     const todayIso = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     const includeAdult = SystemSettingsService.getSettings().includeAdult ? "true" : "false";
@@ -11795,6 +12334,7 @@ var TMDBServiceImpl = class {
         with_genres: mappedGenreId,
         "vote_average.gte": params.minRating ?? void 0,
         "vote_count.gte": sortKey === "rating" ? 20 : void 0,
+        language: params.locale,
         with_original_language: params.language && params.language !== "all" ? params.language : void 0,
         with_origin_country: params.country && params.country !== "all" ? params.country : void 0
       };
@@ -11863,7 +12403,7 @@ var TMDBServiceImpl = class {
       demoMode: false
     };
   }
-  async search(query, mediaType = "all", page = 1, year) {
+  async search(query, mediaType = "all", page = 1, year, locale) {
     await SystemSettingsService.ensureHydrated();
     if (!this.isConfigured()) {
       const subset = filterAndSortMedia(this.getDemoOrCustomBaseCatalog(), {
@@ -11879,7 +12419,7 @@ var TMDBServiceImpl = class {
     const target = parseCatalogSearchTarget(query);
     if (page === 1 && target.kind === "imdb") {
       try {
-        const found = await this.request(`/find/${target.imdbId}`, { external_source: "imdb_id" });
+        const found = await this.request(`/find/${target.imdbId}`, { external_source: "imdb_id", language: locale });
         const items = deduplicateMediaByTmdbId([
           ...mediaType !== "tv" ? (found.movie_results ?? []).map((r) => this.mapMedia(r, "movie")) : [],
           ...mediaType !== "movie" ? (found.tv_results ?? []).map((r) => this.mapMedia(r, "tv")) : []
@@ -11897,7 +12437,7 @@ var TMDBServiceImpl = class {
     }
     if (page === 1 && target.kind === "tmdb_typed") {
       try {
-        const detail = await this.getDetail(target.tmdbId, target.mediaType);
+        const detail = await this.getDetail(target.tmdbId, target.mediaType, locale);
         const items = detail ? [detail] : [];
         return {
           items,
@@ -11938,7 +12478,8 @@ var TMDBServiceImpl = class {
     const searchParams = {
       query,
       page,
-      include_adult: includeAdult
+      include_adult: includeAdult,
+      language: locale
     };
     if (year) {
       if (mediaType === "movie") searchParams.year = year;
@@ -12022,7 +12563,7 @@ var TMDBServiceImpl = class {
       demoMode: false
     };
   }
-  async getDetail(tmdbId, mediaType) {
+  async getDetail(tmdbId, mediaType, locale) {
     await Promise.all([SiteConfigService.ensureHydrated(), SystemSettingsService.ensureHydrated()]);
     const customMatch = repositoryStore.getCustomCatalog().find((c) => c.active && c.tmdbId === tmdbId && c.mediaType === mediaType);
     if (!this.isConfigured()) {
@@ -12060,7 +12601,8 @@ var TMDBServiceImpl = class {
     let raw;
     try {
       raw = await this.request(`/${mediaType}/${tmdbId}`, {
-        append_to_response: "credits,videos,recommendations,similar"
+        append_to_response: "credits,videos,recommendations,similar",
+        language: locale
       });
     } catch (err) {
       if (customMatch) {
@@ -12099,7 +12641,7 @@ var TMDBServiceImpl = class {
     let collection = null;
     if (mediaType === "movie" && raw.belongs_to_collection?.id) {
       try {
-        const colRaw = await this.request(`/collection/${raw.belongs_to_collection.id}`);
+        const colRaw = await this.request(`/collection/${raw.belongs_to_collection.id}`, { language: locale });
         const parts = deduplicateMediaByTmdbId(
           (colRaw.parts ?? []).map((p) => this.mapMedia(p, "movie"))
         ).sort((a, b) => (a.releaseDate || "9999").localeCompare(b.releaseDate || "9999"));
@@ -12153,7 +12695,7 @@ var TMDBServiceImpl = class {
     }
     return detail;
   }
-  async getSeasonEpisodes(tmdbId, seasonNumber) {
+  async getSeasonEpisodes(tmdbId, seasonNumber, locale) {
     await SystemSettingsService.ensureHydrated();
     if (!this.isConfigured()) {
       const demoSeason = getDemoSeasonDetail(tmdbId, seasonNumber);
@@ -12183,7 +12725,7 @@ var TMDBServiceImpl = class {
     }
     await this.ensureImageConfig();
     const imageBase = this.getActiveImageBaseUrl();
-    const raw = await this.request(`/tv/${tmdbId}/season/${seasonNumber}`);
+    const raw = await this.request(`/tv/${tmdbId}/season/${seasonNumber}`, { language: locale });
     const episodes = (raw.episodes ?? []).map((ep) => ({
       id: ep.id,
       episodeNumber: ep.episode_number,
@@ -12235,8 +12777,8 @@ var TMDBServiceImpl = class {
     let valid = null;
     if (this.isConfigured()) {
       try {
-        const path5 = mediaType === "tv" ? `/tv/${tmdbId}/external_ids` : `/movie/${tmdbId}/external_ids`;
-        const data = await this.request(path5);
+        const path6 = mediaType === "tv" ? `/tv/${tmdbId}/external_ids` : `/movie/${tmdbId}/external_ids`;
+        const data = await this.request(path6);
         valid = typeof data.imdb_id === "string" && /^tt\d{5,12}$/i.test(data.imdb_id.trim()) ? data.imdb_id.trim().toLowerCase() : null;
       } catch {
         valid = null;
@@ -13065,11 +13607,11 @@ var CatalogServiceImpl = class {
     }
     return this.syncedCatalog;
   }
-  async getHomeSections() {
+  async getHomeSections(locale) {
     await Promise.all([SiteConfigService.ensureHydrated(), SystemSettingsService.ensureHydrated()]);
     const sys = SystemSettingsService.getSettings();
     const customRev = repositoryStore.getCustomCatalog().filter((c) => c.active).map((c) => `${c.id}:${c.updatedAt}`).join("|");
-    const homeCacheKey = `catalog:home:v2:${sys.catalogSource}:${sys.tmdbLanguage}:${sys.tmdbImageQuality}:${sys.tmdbImageBaseUrl}:${customRev}`;
+    const homeCacheKey = `catalog:home:v3:${locale || sys.tmdbLanguage}:${sys.catalogSource}:${sys.tmdbLanguage}:${sys.tmdbImageQuality}:${sys.tmdbImageBaseUrl}:${customRev}`;
     const cached = CacheService.get(homeCacheKey);
     if (cached) return cached;
     const emptyPage = { items: [], page: 1, totalPages: 1, totalResults: 0, source: "tmdb", demoMode: false };
@@ -13089,20 +13631,20 @@ var CatalogServiceImpl = class {
       brazilian,
       allGenres
     ] = await Promise.all([
-      TMDBService.getTrending(1),
-      TMDBService.getMovieList("popular", 1),
-      TMDBService.getMovieList("now_playing", 1),
-      TMDBService.getMovieList("top_rated", 1),
-      TMDBService.getMovieList("upcoming", 1),
-      TMDBService.getSeriesList("popular", 1),
-      TMDBService.getSeriesList("top_rated", 1),
-      TMDBService.getSeriesList("on_the_air", 1),
-      TMDBService.getSeriesList("airing_today", 1).catch(() => emptyPage),
-      TMDBService.discover({ mediaType: "tv", genreId: 10766, sortBy: "popularity", page: 1 }).catch(() => emptyPage),
-      TMDBService.discover({ mediaType: "all", genreId: 16, language: "ja", sortBy: "popularity", page: 1 }).catch(() => emptyPage),
-      TMDBService.discover({ mediaType: "tv", country: "KR", sortBy: "popularity", page: 1 }).catch(() => emptyPage),
-      TMDBService.discover({ mediaType: "all", country: "BR", sortBy: "popularity", page: 1 }).catch(() => emptyPage),
-      TMDBService.getAllGenres()
+      TMDBService.getTrending(1, locale),
+      TMDBService.getMovieList("popular", 1, locale),
+      TMDBService.getMovieList("now_playing", 1, locale),
+      TMDBService.getMovieList("top_rated", 1, locale),
+      TMDBService.getMovieList("upcoming", 1, locale),
+      TMDBService.getSeriesList("popular", 1, locale),
+      TMDBService.getSeriesList("top_rated", 1, locale),
+      TMDBService.getSeriesList("on_the_air", 1, locale),
+      TMDBService.getSeriesList("airing_today", 1, locale).catch(() => emptyPage),
+      TMDBService.discover({ mediaType: "tv", genreId: 10766, sortBy: "popularity", page: 1, locale }).catch(() => emptyPage),
+      TMDBService.discover({ mediaType: "all", genreId: 16, language: "ja", sortBy: "popularity", page: 1, locale }).catch(() => emptyPage),
+      TMDBService.discover({ mediaType: "tv", country: "KR", sortBy: "popularity", page: 1, locale }).catch(() => emptyPage),
+      TMDBService.discover({ mediaType: "all", country: "BR", sortBy: "popularity", page: 1, locale }).catch(() => emptyPage),
+      TMDBService.getAllGenres(locale)
     ]);
     const customItems = repositoryStore.getCustomCatalog().filter((c) => c.active);
     const featuredCustoms = customItems.filter((c) => c.featured).map(customMediaToMediaItem);
@@ -13301,10 +13843,12 @@ var RecommendationServiceImpl = class {
     await SystemSettingsService.ensureHydrated();
     const sys = SystemSettingsService.getSettings();
     const maxItems = sys.aiMaxRecommendations || 12;
+    const locale = params.locale || "pt-BR";
+    const languageName = locale === "en-US" ? "English" : locale === "es-ES" ? "Spanish" : "Brazilian Portuguese";
     if (sys.aiMode === "disabled") {
       return {
-        summary: "As recomenda\xE7\xF5es autom\xE1ticas por IA est\xE3o temporariamente desabilitadas pelo administrador.",
-        strategyNote: "Recurso desativado nas configura\xE7\xF5es administrativas.",
+        summary: locale === "en-US" ? "AI-powered recommendations are temporarily disabled by the administrator." : locale === "es-ES" ? "Las recomendaciones autom\xE1ticas por IA est\xE1n desactivadas temporalmente por el administrador." : "As recomenda\xE7\xF5es autom\xE1ticas por IA est\xE3o temporariamente desabilitadas pelo administrador.",
+        strategyNote: locale === "en-US" ? "This feature is disabled in the admin settings." : locale === "es-ES" ? "Esta funci\xF3n est\xE1 desactivada en la configuraci\xF3n de administraci\xF3n." : "Recurso desativado nas configura\xE7\xF5es administrativas.",
         suggestedQueries: [],
         items: [],
         source: "fallback"
@@ -13320,7 +13864,8 @@ var RecommendationServiceImpl = class {
         syncedCatalog,
         favTitles,
         historyTitles,
-        maxItems
+        maxItems,
+        locale
       );
     }
     const ai = this.createClient();
@@ -13330,7 +13875,8 @@ var RecommendationServiceImpl = class {
         syncedCatalog,
         favTitles,
         historyTitles,
-        maxItems
+        maxItems,
+        locale
       );
     }
     try {
@@ -13346,40 +13892,40 @@ var RecommendationServiceImpl = class {
       const response = await ai.models.generateContent({
         model: "gemini-4-hydrogen",
         contents: JSON.stringify({
-          pedidoUsuario: userPrompt || "Recomende os melhores t\xEDtulos com base no meu perfil.",
+          pedidoUsuario: userPrompt || (locale === "en-US" ? "Recommend the best titles based on my profile." : locale === "es-ES" ? "Recomienda los mejores t\xEDtulos seg\xFAn mi perfil." : "Recomende os melhores t\xEDtulos com base no meu perfil."),
           tipoPreferido: params.preferredMediaType ?? "all",
           favoritosUsuario: favTitles,
           historicoRecente: historyTitles,
           catalogoDisponivel: catalogContext
         }),
         config: {
-          systemInstruction: "Voc\xEA \xE9 a IA Inteligente do MegaStream. Sua fun\xE7\xE3o \xE9 analisar o pedido do usu\xE1rio, favoritos e hist\xF3rico, e selecionar SOMENTE t\xEDtulos reais presentes no cat\xE1logo TMDB dispon\xEDvel ou sugerir termos reais de busca TMDB (em portugu\xEAs ou ingl\xEAs) para consultar o TMDB. NUNCA invente filmes, s\xE9ries, notas ou sinopses. Responda em Portugu\xEAs do Brasil de forma objetiva e envolvente.",
+          systemInstruction: `You are MegaStream Smart AI. Analyze the user's request, favorites, and watch history. Select ONLY real titles present in the available TMDB catalog or suggest real TMDB search terms. NEVER invent movies, series, ratings, or summaries. Respond in ${languageName} in a clear and engaging way.`,
           responseMimeType: "application/json",
           responseSchema: {
             type: Type.OBJECT,
             properties: {
               summary: {
                 type: Type.STRING,
-                description: "Resumo curatorial em portugu\xEAs explicando as recomenda\xE7\xF5es."
+                description: `A concise curated summary in ${languageName} explaining the recommendations.`
               },
               strategyNote: {
                 type: Type.STRING,
-                description: "Crit\xE9rios usados (g\xEAnero, ritmo, hist\xF3rico ou favoritos)."
+                description: `Criteria used (genre, pacing, watch history, or favorites), written in ${languageName}.`
               },
               matchedTmdbIds: {
                 type: Type.ARRAY,
                 items: { type: Type.INTEGER },
-                description: "Lista de tmdbId selecionados diretamente do catalogoDisponivel."
+                description: "TMDB IDs selected directly from the available catalog."
               },
               searchQueries: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: "At\xE9 3 termos reais de busca para consultar o TMDB quando necess\xE1rio."
+                description: "Up to three real search terms for TMDB when needed."
               },
               genreKeywords: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: "Sugest\xF5es de listas personalizadas ou g\xEAneros compat\xEDveis."
+                description: "Suggestions for personalized lists or matching genres."
               }
             },
             required: ["summary", "strategyNote", "matchedTmdbIds", "searchQueries"]
@@ -13396,7 +13942,7 @@ var RecommendationServiceImpl = class {
       if (TMDBService.isConfigured() && (parsed.searchQueries?.length ?? 0) > 0) {
         const searches = await Promise.all(
           (parsed.searchQueries ?? []).slice(0, 3).map(
-            (q) => TMDBService.search(q, params.preferredMediaType ?? "all", 1).catch(() => null)
+            (q) => TMDBService.search(q, params.preferredMediaType ?? "all", 1, null, locale).catch(() => null)
           )
         );
         for (const res of searches) {
@@ -13409,8 +13955,8 @@ var RecommendationServiceImpl = class {
         matchedItems.length > 0 ? matchedItems : syncedCatalog.slice(0, 6)
       ).slice(0, maxItems);
       return {
-        summary: parsed.summary || "Selecionamos t\xEDtulos reais do cat\xE1logo TMDB alinhados ao seu perfil e solicita\xE7\xE3o.",
-        strategyNote: parsed.strategyNote || "Curadoria combinando an\xE1lise sem\xE2ntica Gemini e dados oficiais do TMDB.",
+        summary: parsed.summary || (locale === "en-US" ? "We selected real TMDB titles that match your profile and request." : locale === "es-ES" ? "Seleccionamos t\xEDtulos reales de TMDB que coinciden con tu perfil y solicitud." : "Selecionamos t\xEDtulos reais do cat\xE1logo TMDB alinhados ao seu perfil e solicita\xE7\xE3o."),
+        strategyNote: parsed.strategyNote || (locale === "en-US" ? "Curation combines Gemini semantic analysis with official TMDB data." : locale === "es-ES" ? "La selecci\xF3n combina el an\xE1lisis sem\xE1ntico de Gemini con datos oficiales de TMDB." : "Curadoria combinando an\xE1lise sem\xE2ntica Gemini e dados oficiais do TMDB."),
         suggestedQueries: parsed.genreKeywords ?? parsed.searchQueries ?? [],
         items: finalItems,
         source: TMDBService.isConfigured() ? "gemini+tmdb" : "gemini+demo"
@@ -13421,10 +13967,10 @@ var RecommendationServiceImpl = class {
         service: "RecommendationService",
         message: `Fallback de recomenda\xE7\xE3o acionado: ${err instanceof Error ? err.message : String(err)}`
       });
-      return this.buildDeterministicFallback(userPrompt, syncedCatalog, favTitles, historyTitles, maxItems);
+      return this.buildDeterministicFallback(userPrompt, syncedCatalog, favTitles, historyTitles, maxItems, locale);
     }
   }
-  buildDeterministicFallback(prompt, catalog, favTitles, historyTitles, maxItems = 8) {
+  buildDeterministicFallback(prompt, catalog, favTitles, historyTitles, maxItems = 8, locale = "pt-BR") {
     const q = prompt.toLowerCase();
     const keywordMatches = catalog.filter((item) => {
       if (!q) return true;
@@ -13433,12 +13979,14 @@ var RecommendationServiceImpl = class {
     });
     const selected = (keywordMatches.length > 0 ? keywordMatches : catalog).slice().sort((a, b) => b.voteAverage - a.voteAverage).slice(0, maxItems);
     const contextPieces = [];
-    if (favTitles.length > 0) contextPieces.push(`${favTitles.length} favorito(s)`);
-    if (historyTitles.length > 0) contextPieces.push(`${historyTitles.length} item(ns) no hist\xF3rico`);
+    if (favTitles.length > 0) contextPieces.push(locale === "en-US" ? `${favTitles.length} favorite(s)` : `${favTitles.length} favorito(s)`);
+    if (historyTitles.length > 0) contextPieces.push(locale === "en-US" ? `${historyTitles.length} history item(s)` : locale === "es-ES" ? `${historyTitles.length} elementos del historial` : `${historyTitles.length} item(ns) no hist\xF3rico`);
+    const summary = locale === "en-US" ? q.length > 0 ? `Catalog results for "${prompt}", ranked by relevance and TMDB rating.` : "Recommendations based on the highest-rated titles in the available catalog." : locale === "es-ES" ? q.length > 0 ? `Resultados del cat\xE1logo para "${prompt}", ordenados por relevancia y puntuaci\xF3n de TMDB.` : "Recomendaciones basadas en los t\xEDtulos mejor valorados del cat\xE1logo disponible." : q.length > 0 ? `Resultados do cat\xE1logo para "${prompt}" ordenados por relev\xE2ncia e avalia\xE7\xE3o TMDB.` : "Recomenda\xE7\xF5es curadas com base nos t\xEDtulos mais bem avaliados do cat\xE1logo dispon\xEDvel.";
+    const strategyNote = contextPieces.length > 0 ? locale === "en-US" ? `Based on your profile (${contextPieces.join(" and ")}) and real catalog titles.` : locale === "es-ES" ? `Basado en tu perfil (${contextPieces.join(" y ")}) y t\xEDtulos reales del cat\xE1logo.` : `Baseado no seu perfil (${contextPieces.join(" e ")}) e t\xEDtulos reais do cat\xE1logo.` : locale === "en-US" ? "Ranked by TMDB rating and thematic relevance in the loaded catalog." : locale === "es-ES" ? "Ordenado por puntuaci\xF3n de TMDB y relevancia tem\xE1tica en el cat\xE1logo cargado." : "Ordena\xE7\xE3o por avalia\xE7\xE3o TMDB e correspond\xEAncia tem\xE1tica no cat\xE1logo carregado.";
     return {
-      summary: q.length > 0 ? `Resultados do cat\xE1logo para "${prompt}" ordenados por relev\xE2ncia e avalia\xE7\xE3o TMDB.` : "Recomenda\xE7\xF5es curadas com base nos t\xEDtulos mais bem avaliados do cat\xE1logo dispon\xEDvel.",
-      strategyNote: contextPieces.length > 0 ? `Baseado no seu perfil (${contextPieces.join(" e ")}) e t\xEDtulos reais do cat\xE1logo.` : "Ordena\xE7\xE3o por avalia\xE7\xE3o TMDB e correspond\xEAncia tem\xE1tica no cat\xE1logo carregado.",
-      suggestedQueries: ["A\xE7\xE3o e Suspense", "Fic\xE7\xE3o Cient\xEDfica \xC9pica", "S\xE9ries Aclamadas"],
+      summary,
+      strategyNote,
+      suggestedQueries: locale === "en-US" ? ["Action and Thriller", "Epic Science Fiction", "Acclaimed Series"] : locale === "es-ES" ? ["Acci\xF3n y suspense", "Ciencia ficci\xF3n \xE9pica", "Series aclamadas"] : ["A\xE7\xE3o e Suspense", "Fic\xE7\xE3o Cient\xEDfica \xC9pica", "S\xE9ries Aclamadas"],
       items: selected,
       source: "fallback"
     };
@@ -13547,7 +14095,7 @@ var AdminServiceImpl = class {
           ok,
           statusCode: ok ? 200 : 502,
           latencyMs: Date.now() - started,
-          message: ok ? `WatchaPlayer MegaStream operacional (${cfg.sourceMode}) \u2014 filmes (${movieRes.audioOptions?.length ?? 1} faixas) e s\xE9ries (${tvRes.audioOptions?.length ?? 1} faixas) carregando v\xEDdeo direto sem an\xFAncios, sem Cloudflare e com failover autom\xE1tico entre fontes.` : `Failover parcial ativo (${cfg.sourceMode}): filmes ${movieClean ? "OK" : "indispon\xEDvel"}, s\xE9ries ${tvClean ? "OK" : "indispon\xEDvel"}.`,
+          message: ok ? `Resolu\xE7\xE3o de fontes conclu\xEDda (${cfg.sourceMode}) \u2014 filmes: ${movieRes.audioOptions?.length ?? 1} op\xE7\xE3o(\xF5es), s\xE9ries: ${tvRes.audioOptions?.length ?? 1} op\xE7\xE3o(\xF5es). O servidor encontrou candidatos diretos; a reprodu\xE7\xE3o real, \xE1udio e legendas ainda dependem da valida\xE7\xE3o no navegador e do provedor.` : `Failover parcial ativo (${cfg.sourceMode}): filmes ${movieClean ? "OK" : "indispon\xEDvel"}, s\xE9ries ${tvClean ? "OK" : "indispon\xEDvel"}.`,
           detail: `Modo configurado: ${cfg.sourceMode} \xB7 Cor: #${cfg.defaultColorHex} \xB7 Idioma: ${cfg.watchaflixLang} \xB7 Propor\xE7\xE3o: ${cfg.defaultAspectMode}`,
           testedAt: (/* @__PURE__ */ new Date()).toISOString()
         };
@@ -13594,6 +14142,2005 @@ var AdminServiceImpl = class {
   }
 };
 var AdminService = new AdminServiceImpl();
+
+// server/services/ConnectionsService.ts
+import crypto4 from "node:crypto";
+import dns from "node:dns/promises";
+import fs5 from "node:fs/promises";
+import path5 from "node:path";
+import { Writable } from "node:stream";
+import { Client as FtpClient, FileType as FtpFileType } from "basic-ftp";
+
+// server/services/OAuthMcpService.ts
+import crypto3 from "node:crypto";
+var AUTH_CODE_TTL_MS = 12e4;
+var REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1e3;
+var MAX_PENDING_CODES = 100;
+var MAX_OAUTH_CLIENTS = 50;
+function sha256Hex(value) {
+  return crypto3.createHash("sha256").update(value).digest("hex");
+}
+function sha256Base64Url(value) {
+  return crypto3.createHash("sha256").update(value).digest("base64url");
+}
+function timingSafeHexEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  try {
+    const bufA = Buffer.from(a, "hex");
+    const bufB = Buffer.from(b, "hex");
+    if (bufA.length !== bufB.length) return false;
+    return crypto3.timingSafeEqual(bufA, bufB);
+  } catch {
+    return false;
+  }
+}
+function timingSafeUtf8Equal(a, b) {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a, "utf-8");
+  const bufB = Buffer.from(b, "utf-8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto3.timingSafeEqual(bufA, bufB);
+}
+function sanitizeClientName(raw) {
+  if (typeof raw !== "string") return "Cliente IA Externo";
+  const cleaned = raw.replace(/[\r\n\0<>]+/g, "").trim().slice(0, 80);
+  return cleaned || "Cliente IA Externo";
+}
+function toPublicClient(c) {
+  return {
+    clientId: c.clientId,
+    clientName: c.clientName,
+    redirectUris: [...c.redirectUris],
+    grantTypes: [...c.grantTypes],
+    tokenEndpointAuthMethod: c.tokenEndpointAuthMethod,
+    hasClientSecret: Boolean(c.clientSecretHash),
+    clientSecretMask: c.clientSecretMask,
+    source: c.source,
+    createdAt: c.createdAt,
+    lastUsedAt: c.lastUsedAt
+  };
+}
+function toPublicSession(s) {
+  return {
+    id: s.id,
+    clientId: s.clientId,
+    clientName: s.clientName,
+    scopes: [...s.scopes],
+    authorizedByEmail: s.authorizedByEmail,
+    accessTokenMask: s.accessTokenMask,
+    accessExpiresAt: s.accessExpiresAt,
+    refreshExpiresAt: s.refreshExpiresAt,
+    createdAt: s.createdAt,
+    lastUsedAt: s.lastUsedAt
+  };
+}
+var OAuthMcpServiceImpl = class {
+  constructor() {
+    this.pendingCodes = /* @__PURE__ */ new Map();
+  }
+  pruneExpiredCodes() {
+    const now = Date.now();
+    for (const [key, entry] of this.pendingCodes.entries()) {
+      if (entry.expiresAt <= now) {
+        this.pendingCodes.delete(key);
+      }
+    }
+  }
+  buildIssuer(reqHost, proto) {
+    const envUrl = process.env.APP_URL?.trim();
+    if (envUrl && /^https?:\/\//i.test(envUrl) && envUrl !== "MY_APP_URL") {
+      return envUrl.replace(/\/+$/, "");
+    }
+    if (reqHost) {
+      const safeProto = proto === "https" || proto === "http" ? proto : "https";
+      return `${safeProto}://${reqHost}`.replace(/\/+$/, "");
+    }
+    return "http://localhost:3000";
+  }
+  buildDiscoveryUrls(reqHost, proto) {
+    const issuer = this.buildIssuer(reqHost, proto);
+    return {
+      issuer,
+      protectedResourceMetadataUrl: `${issuer}/.well-known/oauth-protected-resource`,
+      authorizationServerMetadataUrl: `${issuer}/.well-known/oauth-authorization-server`,
+      authorizationEndpoint: `${issuer}/oauth/authorize`,
+      tokenEndpoint: `${issuer}/oauth/token`,
+      registrationEndpoint: `${issuer}/oauth/register`,
+      revocationEndpoint: `${issuer}/oauth/revoke`
+    };
+  }
+  getProtectedResourceMetadata(reqHost, proto) {
+    const urls = this.buildDiscoveryUrls(reqHost, proto);
+    return {
+      resource: `${urls.issuer}/api/mcp`,
+      authorization_servers: [urls.issuer],
+      scopes_supported: [...SUPPORTED_MCP_OAUTH_SCOPES],
+      bearer_methods_supported: ["header"],
+      resource_documentation: `${urls.issuer}/admin`
+    };
+  }
+  getAuthorizationServerMetadata(reqHost, proto) {
+    const urls = this.buildDiscoveryUrls(reqHost, proto);
+    const mcpCfg = repositoryStore.getConnectionsConfig().mcp;
+    return {
+      issuer: urls.issuer,
+      authorization_endpoint: urls.authorizationEndpoint,
+      token_endpoint: urls.tokenEndpoint,
+      registration_endpoint: mcpCfg.oauth.allowDynamicRegistration ? urls.registrationEndpoint : void 0,
+      revocation_endpoint: urls.revocationEndpoint,
+      response_types_supported: ["code"],
+      response_modes_supported: ["query"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
+      token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
+      code_challenge_methods_supported: ["S256"],
+      scopes_supported: [...SUPPORTED_MCP_OAUTH_SCOPES],
+      service_documentation: `${urls.issuer}/admin`
+    };
+  }
+  listPublicClients() {
+    return repositoryStore.getOAuthClients().map(toPublicClient);
+  }
+  listPublicTokenSessions() {
+    return repositoryStore.getOAuthTokens().map(toPublicSession);
+  }
+  registerDynamicClient(body) {
+    const mcpCfg = repositoryStore.getConnectionsConfig().mcp;
+    if (!mcpCfg.enabled || !mcpCfg.oauth.enabled) {
+      return {
+        status: 403,
+        payload: {
+          error: "registration_disabled",
+          error_description: "Servidor MCP ou OAuth desativado no painel administrativo."
+        }
+      };
+    }
+    if (!mcpCfg.oauth.allowDynamicRegistration) {
+      return {
+        status: 403,
+        payload: {
+          error: "registration_disabled",
+          error_description: "Registro din\xE2mico (DCR) desativado. Cadastre o cliente manualmente no painel admin."
+        }
+      };
+    }
+    const existing = repositoryStore.getOAuthClients();
+    if (existing.length >= MAX_OAUTH_CLIENTS) {
+      return {
+        status: 429,
+        payload: {
+          error: "too_many_clients",
+          error_description: "Limite m\xE1ximo de clientes OAuth registrados atingido. Remova clientes antigos no painel."
+        }
+      };
+    }
+    const rawRedirects = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
+    if (rawRedirects.length === 0 || rawRedirects.length > 10) {
+      return {
+        status: 400,
+        payload: {
+          error: "invalid_redirect_uri",
+          error_description: "Informe entre 1 e 10 redirect_uris v\xE1lidas."
+        }
+      };
+    }
+    const normalizedUris = [];
+    for (const raw of rawRedirects) {
+      const check = isValidOAuthRedirectUri(raw, mcpCfg.oauth.allowedRedirectHosts);
+      if (!check.valid || !check.normalized) {
+        return {
+          status: 400,
+          payload: {
+            error: "invalid_redirect_uri",
+            error_description: check.reason || "redirect_uri inv\xE1lida."
+          }
+        };
+      }
+      if (!normalizedUris.includes(check.normalized)) {
+        normalizedUris.push(check.normalized);
+      }
+    }
+    const authMethodRaw = typeof body.token_endpoint_auth_method === "string" ? body.token_endpoint_auth_method.trim() : "none";
+    const tokenEndpointAuthMethod = authMethodRaw === "client_secret_post" || authMethodRaw === "client_secret_basic" ? authMethodRaw : "none";
+    const clientId = `ms_cid_${crypto3.randomBytes(12).toString("base64url")}`;
+    let clientSecret;
+    let clientSecretHash;
+    let clientSecretMask;
+    if (tokenEndpointAuthMethod !== "none") {
+      clientSecret = `ms_cs_${crypto3.randomBytes(24).toString("base64url")}`;
+      clientSecretHash = sha256Hex(clientSecret);
+      clientSecretMask = maskTokenPreview(clientSecret);
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const record = {
+      clientId,
+      clientName: sanitizeClientName(body.client_name),
+      redirectUris: normalizedUris,
+      grantTypes: ["authorization_code", "refresh_token"],
+      tokenEndpointAuthMethod,
+      clientSecretHash,
+      clientSecretMask,
+      source: "dcr",
+      createdAt: nowIso
+    };
+    repositoryStore.upsertOAuthClient(record);
+    repositoryStore.addMcpActivity({
+      tool: "oauth:register",
+      targetPath: record.clientName,
+      status: "ok",
+      message: `Cliente OAuth registrado dinamicamente (${normalizedUris[0]}).`
+    });
+    const response = {
+      client_id: record.clientId,
+      client_name: record.clientName,
+      redirect_uris: record.redirectUris,
+      grant_types: record.grantTypes,
+      response_types: ["code"],
+      token_endpoint_auth_method: record.tokenEndpointAuthMethod,
+      client_id_issued_at: Math.floor(Date.now() / 1e3)
+    };
+    if (clientSecret) {
+      response.client_secret = clientSecret;
+      response.client_secret_expires_at = 0;
+    }
+    return { status: 201, payload: response };
+  }
+  createManualClient(params) {
+    const mcpCfg = repositoryStore.getConnectionsConfig().mcp;
+    const existing = repositoryStore.getOAuthClients();
+    if (existing.length >= MAX_OAUTH_CLIENTS) {
+      return { ok: false, error: "Limite m\xE1ximo de clientes OAuth atingido." };
+    }
+    const normalizedUris = [];
+    for (const raw of params.redirectUris) {
+      const check = isValidOAuthRedirectUri(raw, mcpCfg.oauth.allowedRedirectHosts);
+      if (!check.valid || !check.normalized) {
+        return { ok: false, error: check.reason || "URI de redirecionamento inv\xE1lida." };
+      }
+      if (!normalizedUris.includes(check.normalized)) {
+        normalizedUris.push(check.normalized);
+      }
+    }
+    if (normalizedUris.length === 0) {
+      return { ok: false, error: "Informe ao menos uma URI de redirecionamento HTTPS v\xE1lida." };
+    }
+    const isConfidential = params.isConfidential !== false;
+    const clientId = `ms_cid_${crypto3.randomBytes(12).toString("base64url")}`;
+    let clientSecret;
+    let clientSecretHash;
+    let clientSecretMask;
+    if (isConfidential) {
+      clientSecret = `ms_cs_${crypto3.randomBytes(24).toString("base64url")}`;
+      clientSecretHash = sha256Hex(clientSecret);
+      clientSecretMask = maskTokenPreview(clientSecret);
+    }
+    const record = {
+      clientId,
+      clientName: sanitizeClientName(params.clientName),
+      redirectUris: normalizedUris,
+      grantTypes: ["authorization_code", "refresh_token"],
+      tokenEndpointAuthMethod: isConfidential ? "client_secret_post" : "none",
+      clientSecretHash,
+      clientSecretMask,
+      source: "manual",
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    repositoryStore.upsertOAuthClient(record);
+    repositoryStore.addLog({
+      level: "info",
+      service: "OAuthMcpService",
+      message: `Cliente OAuth manual criado: ${record.clientName} (${record.clientId}).`
+    });
+    repositoryStore.addMcpActivity({
+      tool: "oauth:create_client",
+      targetPath: record.clientName,
+      status: "ok",
+      message: "Cliente OAuth manual criado no painel."
+    });
+    return { ok: true, client: toPublicClient(record), clientSecret };
+  }
+  deleteClient(clientId) {
+    const revokedTokens = repositoryStore.deleteOAuthTokensByClient(clientId);
+    const deleted = repositoryStore.deleteOAuthClient(clientId);
+    if (deleted) {
+      repositoryStore.addLog({
+        level: "warn",
+        service: "OAuthMcpService",
+        message: `Cliente OAuth removido (${clientId}) e ${revokedTokens} sess\xE3o(\xF5es) revogada(s).`
+      });
+      repositoryStore.addMcpActivity({
+        tool: "oauth:delete_client",
+        targetPath: clientId,
+        status: "ok",
+        message: `Cliente removido (${revokedTokens} tokens revogados).`
+      });
+    }
+    return { deleted, revokedTokens };
+  }
+  revokeTokenSessionById(tokenId) {
+    const deleted = repositoryStore.deleteOAuthToken(tokenId);
+    if (deleted) {
+      repositoryStore.addMcpActivity({
+        tool: "oauth:revoke_session",
+        targetPath: tokenId,
+        status: "ok",
+        message: "Sess\xE3o OAuth revogada pelo administrador."
+      });
+    }
+    return deleted;
+  }
+  getStoredClient(clientId) {
+    const trimmed = clientId.trim();
+    if (!trimmed) return null;
+    return repositoryStore.getOAuthClients().find((c) => c.clientId === trimmed) ?? null;
+  }
+  extractClientCredentials(body, authHeader) {
+    let clientId = typeof body.client_id === "string" ? body.client_id.trim() : "";
+    let clientSecret = typeof body.client_secret === "string" ? body.client_secret : "";
+    if (typeof authHeader === "string" && authHeader.startsWith("Basic ")) {
+      try {
+        const decoded = Buffer.from(authHeader.slice(6).trim(), "base64").toString("utf-8");
+        const sep = decoded.indexOf(":");
+        if (sep > 0) {
+          clientId = decodeURIComponent(decoded.slice(0, sep));
+          clientSecret = decodeURIComponent(decoded.slice(sep + 1));
+        }
+      } catch {
+      }
+    }
+    return { clientId, clientSecret };
+  }
+  verifyClientAuth(client, clientSecret) {
+    if (!client.clientSecretHash || client.tokenEndpointAuthMethod === "none") {
+      return true;
+    }
+    if (!clientSecret) return false;
+    return timingSafeHexEqual(sha256Hex(clientSecret), client.clientSecretHash);
+  }
+  validateAuthorizeRequest(params) {
+    const mcpCfg = repositoryStore.getConnectionsConfig().mcp;
+    if (!mcpCfg.enabled || !mcpCfg.oauth.enabled || mcpCfg.authMode === "bearer") {
+      return {
+        ok: false,
+        error: "temporarily_unavailable",
+        errorDescription: "A autentica\xE7\xE3o OAuth para o servidor MCP est\xE1 desativada no painel administrativo."
+      };
+    }
+    const clientId = typeof params.client_id === "string" ? params.client_id.trim() : "";
+    const client = this.getStoredClient(clientId);
+    if (!client) {
+      return {
+        ok: false,
+        error: "invalid_client",
+        errorDescription: "Cliente OAuth n\xE3o encontrado. Verifique se o registro din\xE2mico est\xE1 habilitado ou cadastre o cliente no painel."
+      };
+    }
+    const rawRedirect = typeof params.redirect_uri === "string" ? params.redirect_uri.trim() : "";
+    let redirectUri = rawRedirect;
+    if (!redirectUri && client.redirectUris.length === 1) {
+      redirectUri = client.redirectUris[0];
+    }
+    if (!redirectUri || !client.redirectUris.includes(redirectUri)) {
+      return {
+        ok: false,
+        error: "invalid_redirect_uri",
+        errorDescription: "A URI de redirecionamento informada n\xE3o corresponde exatamente \xE0s URIs registradas para este cliente."
+      };
+    }
+    const state = typeof params.state === "string" ? params.state.slice(0, 300) : "";
+    const responseType = typeof params.response_type === "string" ? params.response_type.trim() : "";
+    if (responseType !== "code") {
+      return {
+        ok: false,
+        error: "unsupported_response_type",
+        errorDescription: "Apenas response_type=code \xE9 suportado.",
+        redirectUri,
+        state
+      };
+    }
+    const codeChallenge = typeof params.code_challenge === "string" ? params.code_challenge.trim() : "";
+    const codeChallengeMethodRaw = typeof params.code_challenge_method === "string" ? params.code_challenge_method.trim() : "";
+    if (mcpCfg.oauth.requirePkce) {
+      if (!codeChallenge || codeChallengeMethodRaw !== "S256") {
+        return {
+          ok: false,
+          error: "invalid_request",
+          errorDescription: "PKCE com m\xE9todo S256 (code_challenge e code_challenge_method=S256) \xE9 obrigat\xF3rio.",
+          redirectUri,
+          state
+        };
+      }
+      if (!/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge)) {
+        return {
+          ok: false,
+          error: "invalid_request",
+          errorDescription: "Formato de code_challenge inv\xE1lido.",
+          redirectUri,
+          state
+        };
+      }
+    }
+    const resource = typeof params.resource === "string" ? params.resource.trim().slice(0, 300) : "";
+    const requestedScopes = normalizeOAuthScopes(params.scope, mcpCfg);
+    return {
+      ok: true,
+      client: toPublicClient(client),
+      redirectUri,
+      state,
+      resource,
+      codeChallenge,
+      codeChallengeMethod: codeChallengeMethodRaw === "S256" ? "S256" : "",
+      requestedScopes
+    };
+  }
+  completeAuthorizeDecision(input) {
+    const validation = this.validateAuthorizeRequest(input.params);
+    if (!validation.ok) {
+      return { ok: false, error: validation.errorDescription };
+    }
+    const target = new URL(validation.redirectUri);
+    if (validation.state) {
+      target.searchParams.set("state", validation.state);
+    }
+    if (!input.approved) {
+      target.searchParams.set("error", "access_denied");
+      target.searchParams.set("error_description", "Autoriza\xE7\xE3o negada pelo administrador.");
+      repositoryStore.addMcpActivity({
+        tool: "oauth:deny",
+        targetPath: validation.client.clientName,
+        status: "denied",
+        message: `Autoriza\xE7\xE3o negada por ${input.adminEmail}.`
+      });
+      return { ok: true, redirectUrl: target.toString() };
+    }
+    const mcpCfg = repositoryStore.getConnectionsConfig().mcp;
+    const finalScopes = normalizeOAuthScopes(
+      input.grantedScopes ?? validation.requestedScopes,
+      mcpCfg
+    );
+    this.pruneExpiredCodes();
+    if (this.pendingCodes.size >= MAX_PENDING_CODES) {
+      const oldestKey = this.pendingCodes.keys().next().value;
+      if (oldestKey) this.pendingCodes.delete(oldestKey);
+    }
+    const rawCode = `ms_ac_${crypto3.randomBytes(24).toString("base64url")}`;
+    const codeHash = sha256Hex(rawCode);
+    this.pendingCodes.set(codeHash, {
+      codeHash,
+      clientId: validation.client.clientId,
+      clientName: validation.client.clientName,
+      redirectUri: validation.redirectUri,
+      codeChallenge: validation.codeChallenge,
+      codeChallengeMethod: validation.codeChallengeMethod,
+      scopes: finalScopes,
+      authorizedByUid: input.adminUid,
+      authorizedByEmail: input.adminEmail,
+      expiresAt: Date.now() + AUTH_CODE_TTL_MS
+    });
+    target.searchParams.set("code", rawCode);
+    repositoryStore.addMcpActivity({
+      tool: "oauth:authorize",
+      targetPath: validation.client.clientName,
+      status: "ok",
+      message: `Acesso autorizado por ${input.adminEmail} (${finalScopes.join(", ")}).`
+    });
+    return { ok: true, redirectUrl: target.toString() };
+  }
+  issueSessionTokens(params) {
+    const mcpCfg = repositoryStore.getConnectionsConfig().mcp;
+    const accessTtlSec = Math.max(300, Math.min(86400, mcpCfg.oauth.accessTokenTtlMinutes * 60));
+    const now = Date.now();
+    const accessToken = `ms_oa_${crypto3.randomBytes(28).toString("base64url")}`;
+    const refreshToken = `ms_or_${crypto3.randomBytes(32).toString("base64url")}`;
+    const session = {
+      id: `oas_${crypto3.randomBytes(8).toString("hex")}`,
+      clientId: params.client.clientId,
+      clientName: params.client.clientName,
+      scopes: [...params.scopes],
+      authorizedByUid: params.authorizedByUid,
+      authorizedByEmail: params.authorizedByEmail,
+      accessTokenHash: sha256Hex(accessToken),
+      accessTokenMask: maskTokenPreview(accessToken),
+      refreshTokenHash: sha256Hex(refreshToken),
+      accessExpiresAt: new Date(now + accessTtlSec * 1e3).toISOString(),
+      refreshExpiresAt: new Date(now + REFRESH_TOKEN_TTL_MS).toISOString(),
+      createdAt: new Date(now).toISOString(),
+      lastUsedAt: new Date(now).toISOString()
+    };
+    repositoryStore.upsertOAuthToken(session);
+    repositoryStore.upsertOAuthClient({
+      ...params.client,
+      lastUsedAt: new Date(now).toISOString()
+    });
+    return {
+      access_token: accessToken,
+      token_type: "Bearer",
+      expires_in: accessTtlSec,
+      refresh_token: refreshToken,
+      scope: params.scopes.join(" ")
+    };
+  }
+  exchangeToken(body, authHeader) {
+    const mcpCfg = repositoryStore.getConnectionsConfig().mcp;
+    if (!mcpCfg.enabled || !mcpCfg.oauth.enabled || mcpCfg.authMode === "bearer") {
+      return {
+        status: 403,
+        payload: {
+          error: "server_error",
+          error_description: "OAuth MCP desativado no painel administrativo."
+        }
+      };
+    }
+    const grantType = typeof body.grant_type === "string" ? body.grant_type.trim() : "";
+    const { clientId, clientSecret } = this.extractClientCredentials(body, authHeader);
+    if (grantType === "authorization_code") {
+      this.pruneExpiredCodes();
+      const rawCode = typeof body.code === "string" ? body.code.trim() : "";
+      const codeHash = sha256Hex(rawCode);
+      const pending = rawCode ? this.pendingCodes.get(codeHash) : void 0;
+      if (pending) {
+        this.pendingCodes.delete(codeHash);
+      }
+      if (!pending || pending.expiresAt <= Date.now()) {
+        return {
+          status: 400,
+          payload: { error: "invalid_grant", error_description: "C\xF3digo de autoriza\xE7\xE3o inv\xE1lido ou expirado." }
+        };
+      }
+      const effectiveClientId = clientId || pending.clientId;
+      if (effectiveClientId !== pending.clientId) {
+        return {
+          status: 400,
+          payload: { error: "invalid_grant", error_description: "client_id n\xE3o corresponde ao c\xF3digo." }
+        };
+      }
+      const client = this.getStoredClient(pending.clientId);
+      if (!client || !this.verifyClientAuth(client, clientSecret)) {
+        return {
+          status: 401,
+          payload: { error: "invalid_client", error_description: "Autentica\xE7\xE3o do cliente OAuth falhou." }
+        };
+      }
+      const redirectUri = typeof body.redirect_uri === "string" ? body.redirect_uri.trim() : "";
+      if (redirectUri && redirectUri !== pending.redirectUri) {
+        return {
+          status: 400,
+          payload: { error: "invalid_grant", error_description: "redirect_uri divergente." }
+        };
+      }
+      if (pending.codeChallengeMethod === "S256" || mcpCfg.oauth.requirePkce) {
+        const verifier = typeof body.code_verifier === "string" ? body.code_verifier.trim() : "";
+        if (!verifier || !/^[A-Za-z0-9\-._~]{43,128}$/.test(verifier)) {
+          return {
+            status: 400,
+            payload: { error: "invalid_grant", error_description: "code_verifier PKCE ausente ou inv\xE1lido." }
+          };
+        }
+        const computed = sha256Base64Url(verifier);
+        if (!timingSafeUtf8Equal(computed, pending.codeChallenge)) {
+          return {
+            status: 400,
+            payload: { error: "invalid_grant", error_description: "Falha na valida\xE7\xE3o PKCE S256." }
+          };
+        }
+      }
+      const tokenPayload = this.issueSessionTokens({
+        client,
+        scopes: pending.scopes,
+        authorizedByUid: pending.authorizedByUid,
+        authorizedByEmail: pending.authorizedByEmail
+      });
+      repositoryStore.addMcpActivity({
+        tool: "oauth:token",
+        targetPath: client.clientName,
+        status: "ok",
+        message: `Tokens OAuth emitidos (${pending.scopes.join(", ")}).`
+      });
+      return { status: 200, payload: tokenPayload };
+    }
+    if (grantType === "refresh_token") {
+      const rawRefresh = typeof body.refresh_token === "string" ? body.refresh_token.trim() : "";
+      if (!rawRefresh) {
+        return {
+          status: 400,
+          payload: { error: "invalid_request", error_description: "refresh_token ausente." }
+        };
+      }
+      const refreshHash = sha256Hex(rawRefresh);
+      const existing = repositoryStore.getOAuthTokens().find((t) => timingSafeHexEqual(t.refreshTokenHash, refreshHash));
+      if (!existing) {
+        return {
+          status: 400,
+          payload: { error: "invalid_grant", error_description: "refresh_token inv\xE1lido ou revogado." }
+        };
+      }
+      const client = this.getStoredClient(existing.clientId);
+      if (!client || clientId && clientId !== client.clientId || !this.verifyClientAuth(client, clientSecret)) {
+        return {
+          status: 401,
+          payload: { error: "invalid_client", error_description: "Cliente inv\xE1lido para renova\xE7\xE3o de token." }
+        };
+      }
+      repositoryStore.deleteOAuthToken(existing.id);
+      const intersectedScopes = normalizeOAuthScopes(existing.scopes, mcpCfg);
+      const tokenPayload = this.issueSessionTokens({
+        client,
+        scopes: intersectedScopes,
+        authorizedByUid: existing.authorizedByUid,
+        authorizedByEmail: existing.authorizedByEmail
+      });
+      return { status: 200, payload: tokenPayload };
+    }
+    return {
+      status: 400,
+      payload: {
+        error: "unsupported_grant_type",
+        error_description: "Use authorization_code ou refresh_token."
+      }
+    };
+  }
+  revokeToken(body, authHeader) {
+    const rawToken = typeof body.token === "string" ? body.token.trim() : "";
+    if (!rawToken) return { status: 200 };
+    const hash = sha256Hex(rawToken);
+    const { clientId, clientSecret } = this.extractClientCredentials(body, authHeader);
+    const tokens = repositoryStore.getOAuthTokens();
+    for (const session of tokens) {
+      const matches = timingSafeHexEqual(session.accessTokenHash, hash) || timingSafeHexEqual(session.refreshTokenHash, hash);
+      if (!matches) continue;
+      const client = this.getStoredClient(session.clientId);
+      if (client && !this.verifyClientAuth(client, clientSecret) && client.tokenEndpointAuthMethod !== "none") {
+        return { status: 401 };
+      }
+      if (clientId && clientId !== session.clientId) {
+        continue;
+      }
+      repositoryStore.deleteOAuthToken(session.id);
+      repositoryStore.addMcpActivity({
+        tool: "oauth:revoke",
+        targetPath: session.clientName,
+        status: "ok",
+        message: "Token OAuth revogado pelo cliente."
+      });
+    }
+    return { status: 200 };
+  }
+  verifyOAuthAccessToken(rawToken) {
+    const trimmed = rawToken.trim();
+    if (!trimmed || !trimmed.startsWith("ms_oa_")) return null;
+    const hash = sha256Hex(trimmed);
+    const now = Date.now();
+    const session = repositoryStore.getOAuthTokens().find((t) => timingSafeHexEqual(t.accessTokenHash, hash));
+    if (!session) return null;
+    const accessExp = Date.parse(session.accessExpiresAt);
+    if (!Number.isFinite(accessExp) || accessExp <= now) return null;
+    const lastUsed = session.lastUsedAt ? Date.parse(session.lastUsedAt) : 0;
+    if (now - lastUsed > 6e4) {
+      repositoryStore.upsertOAuthToken({
+        ...session,
+        lastUsedAt: new Date(now).toISOString()
+      });
+    }
+    return {
+      sessionId: session.id,
+      clientId: session.clientId,
+      clientName: session.clientName,
+      scopes: [...session.scopes],
+      authorizedByEmail: session.authorizedByEmail
+    };
+  }
+};
+var OAuthMcpService = new OAuthMcpServiceImpl();
+
+// server/services/ConnectionsService.ts
+var WORKSPACE_ROOT = path5.resolve(process.cwd());
+var MCP_PROTOCOL_VERSION = "2025-03-26";
+function hashToken(rawToken) {
+  return crypto4.createHash("sha256").update(rawToken).digest("hex");
+}
+function timingSafeHexEqual2(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  try {
+    const bufA = Buffer.from(a, "hex");
+    const bufB = Buffer.from(b, "hex");
+    if (bufA.length !== bufB.length) return false;
+    return crypto4.timingSafeEqual(bufA, bufB);
+  } catch {
+    return false;
+  }
+}
+var ConnectionsServiceImpl = class {
+  constructor() {
+    this.lastHydratedAt = 0;
+    this.hydrationTtlMs = 2500;
+  }
+  async ensureHydrated(bearerToken, force = false) {
+    if (!force && Date.now() - this.lastHydratedAt < this.hydrationTtlMs) {
+      return;
+    }
+    if (bearerToken) {
+      const [remoteCfg, remoteSecrets] = await Promise.all([
+        FirestoreRestService.getDocument(
+          "integrationConnections/global",
+          bearerToken
+        ),
+        FirestoreRestService.getDocument("adminSecrets/apiKeys", bearerToken)
+      ]);
+      if (remoteCfg) {
+        const local = repositoryStore.getConnectionsConfig();
+        const localTs = Date.parse(local.updatedAt || "") || 0;
+        const remoteIso = toIsoTimestamp(remoteCfg.updatedAt, "");
+        const remoteTs = remoteIso ? Date.parse(remoteIso) : 0;
+        if (localTs === 0 || remoteTs >= localTs) {
+          const merged = sanitizeConnectionsConfig(remoteCfg, local);
+          if (remoteIso) merged.updatedAt = remoteIso;
+          repositoryStore.saveConnectionsConfig(merged);
+        }
+      }
+      if (remoteSecrets) {
+        const localSecrets = repositoryStore.getAdminSecrets();
+        const localTs = Date.parse(localSecrets.updatedAt || "") || 0;
+        const remoteIso = toIsoTimestamp(remoteSecrets.updatedAt, "");
+        const remoteTs = remoteIso ? Date.parse(remoteIso) : 0;
+        if (localTs === 0 || remoteTs >= localTs) {
+          const nextSecrets = { ...localSecrets };
+          let changed = false;
+          if (typeof remoteSecrets.mcpTokenHash === "string" && remoteSecrets.mcpTokenHash.trim()) {
+            nextSecrets.mcpTokenHash = remoteSecrets.mcpTokenHash.trim();
+            changed = true;
+          }
+          if (typeof remoteSecrets.mcpTokenMask === "string" && remoteSecrets.mcpTokenMask.trim()) {
+            nextSecrets.mcpTokenMask = remoteSecrets.mcpTokenMask.trim();
+            changed = true;
+          }
+          if (typeof remoteSecrets.ftpPassword === "string" && remoteSecrets.ftpPassword.trim()) {
+            nextSecrets.ftpPassword = remoteSecrets.ftpPassword;
+            changed = true;
+          }
+          if (changed) {
+            if (remoteIso) nextSecrets.updatedAt = remoteIso;
+            repositoryStore.saveAdminSecrets(nextSecrets);
+          }
+        }
+      }
+    }
+    this.lastHydratedAt = Date.now();
+  }
+  getConfig() {
+    return repositoryStore.getConnectionsConfig();
+  }
+  getSecretsStatus() {
+    const secrets = repositoryStore.getAdminSecrets();
+    const envMcp = process.env.MCP_ACCESS_TOKEN?.trim() ?? "";
+    const customHash = secrets.mcpTokenHash?.trim() ?? "";
+    const customMask = secrets.mcpTokenMask?.trim() ?? "";
+    const envFtpPass = process.env.FTP_PASSWORD ?? "";
+    const customFtpPass = secrets.ftpPassword ?? "";
+    return {
+      hasMcpToken: Boolean(customHash || envMcp),
+      mcpTokenSource: customHash ? "custom" : envMcp ? "env" : "none",
+      mcpTokenMask: customHash ? customMask || "ms_mcp\u2022\u2022\u2022\u2022" : envMcp ? maskTokenPreview(envMcp) : "",
+      hasFtpPassword: Boolean(customFtpPass || envFtpPass),
+      ftpPasswordSource: customFtpPass ? "custom" : envFtpPass ? "env" : "none",
+      ftpPasswordMask: customFtpPass ? maskTokenPreview(customFtpPass) : envFtpPass ? maskTokenPreview(envFtpPass) : ""
+    };
+  }
+  buildEndpointUrl(reqHost, proto) {
+    const envUrl = process.env.APP_URL?.trim();
+    if (envUrl && /^https?:\/\//i.test(envUrl) && envUrl !== "MY_APP_URL") {
+      return `${envUrl.replace(/\/+$/, "")}/api/mcp`;
+    }
+    if (reqHost) {
+      const safeProto = proto === "https" || proto === "http" ? proto : "https";
+      return `${safeProto}://${reqHost}/api/mcp`;
+    }
+    return "http://localhost:3000/api/mcp";
+  }
+  getRecentActivity(limit = 35) {
+    return repositoryStore.getMcpActivity(limit);
+  }
+  async getAdminPayloadAsync(reqHost, proto, bearerToken, force = false) {
+    await this.ensureHydrated(bearerToken, force);
+    return {
+      config: this.getConfig(),
+      secretsStatus: this.getSecretsStatus(),
+      mcpEndpointUrl: this.buildEndpointUrl(reqHost, proto),
+      oauthUrls: OAuthMcpService.buildDiscoveryUrls(reqHost, proto),
+      oauthClients: OAuthMcpService.listPublicClients(),
+      oauthSessions: OAuthMcpService.listPublicTokenSessions(),
+      availableRoots: [...AVAILABLE_MCP_ROOTS],
+      recentActivity: repositoryStore.getMcpActivity(35)
+    };
+  }
+  updateConnections(payload) {
+    const current = this.getConfig();
+    const next = sanitizeConnectionsConfig(
+      {
+        mcp: payload.mcp ? { ...current.mcp, ...payload.mcp } : current.mcp,
+        ftp: payload.ftp ? { ...current.ftp, ...payload.ftp } : current.ftp
+      },
+      current
+    );
+    repositoryStore.saveConnectionsConfig(next);
+    const currentSecrets = repositoryStore.getAdminSecrets();
+    const nextSecrets = { ...currentSecrets };
+    let secretsChanged = false;
+    if (payload.clearFtpPassword) {
+      delete nextSecrets.ftpPassword;
+      secretsChanged = true;
+    } else if (typeof payload.ftpPassword === "string" && payload.ftpPassword.length > 0) {
+      nextSecrets.ftpPassword = payload.ftpPassword.slice(0, 500);
+      secretsChanged = true;
+    }
+    if (payload.clearMcpToken) {
+      delete nextSecrets.mcpTokenHash;
+      delete nextSecrets.mcpTokenMask;
+      secretsChanged = true;
+    } else {
+      if (typeof payload.mcpTokenHash === "string" && /^[a-f0-9]{64}$/i.test(payload.mcpTokenHash)) {
+        nextSecrets.mcpTokenHash = payload.mcpTokenHash.toLowerCase();
+        secretsChanged = true;
+      }
+      if (typeof payload.mcpTokenMask === "string" && payload.mcpTokenMask.trim()) {
+        nextSecrets.mcpTokenMask = payload.mcpTokenMask.trim().slice(0, 40);
+        secretsChanged = true;
+      }
+    }
+    if (secretsChanged) {
+      nextSecrets.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      repositoryStore.saveAdminSecrets(nextSecrets);
+    }
+    this.lastHydratedAt = Date.now();
+    repositoryStore.addLog({
+      level: "info",
+      service: "ConnectionsService",
+      message: `Conex\xF5es atualizadas: MCP=${next.mcp.enabled ? "ativo" : "pausado"}, FTP=${next.ftp.enabled ? "ativo" : "pausado"} (${next.ftp.protocol.toUpperCase()}).`
+    });
+    return {
+      config: next,
+      secretsStatus: this.getSecretsStatus()
+    };
+  }
+  quickConnectSetup(params) {
+    const current = this.getConfig();
+    const mergedHosts = Array.from(
+      /* @__PURE__ */ new Set([
+        ...DEFAULT_OAUTH_REDIRECT_HOSTS,
+        ...current.mcp.oauth.allowedRedirectHosts || []
+      ])
+    ).slice(0, 30);
+    const next = sanitizeConnectionsConfig(
+      {
+        mcp: {
+          ...current.mcp,
+          enabled: true,
+          authMode: "both",
+          allowDirectoryList: true,
+          allowFileRead: true,
+          allowFileWrite: typeof params.allowWrite === "boolean" ? params.allowWrite : current.mcp.allowFileWrite,
+          oauth: {
+            ...current.mcp.oauth,
+            enabled: true,
+            allowDynamicRegistration: true,
+            requirePkce: true,
+            allowedRedirectHosts: mergedHosts
+          }
+        },
+        ftp: current.ftp
+      },
+      current
+    );
+    repositoryStore.saveConnectionsConfig(next);
+    this.lastHydratedAt = Date.now();
+    let generatedToken;
+    let generatedTokenHash;
+    let generatedTokenMask;
+    if (!this.getSecretsStatus().hasMcpToken) {
+      const gen = this.generateMcpToken();
+      generatedToken = gen.token;
+      generatedTokenHash = gen.tokenHash;
+      generatedTokenMask = gen.tokenMask;
+    }
+    repositoryStore.addLog({
+      level: "info",
+      service: "ConnectionsService",
+      message: `Conex\xE3o universal ativada (OAuth 2.1 + DCR + PKCE + Bearer, ${next.mcp.oauth.allowedRedirectHosts.length} hosts confi\xE1veis, escrita=${next.mcp.allowFileWrite ? "sim" : "n\xE3o"}).`
+    });
+    repositoryStore.addMcpActivity({
+      tool: "setup:quick_connect",
+      status: "ok",
+      message: `Conex\xE3o autom\xE1tica ativada para ${next.mcp.oauth.allowedRedirectHosts.length} plataformas de IA.`
+    });
+    return {
+      config: next,
+      secretsStatus: this.getSecretsStatus(),
+      mcpEndpointUrl: this.buildEndpointUrl(params.reqHost, params.proto),
+      oauthUrls: OAuthMcpService.buildDiscoveryUrls(params.reqHost, params.proto),
+      oauthClients: OAuthMcpService.listPublicClients(),
+      oauthSessions: OAuthMcpService.listPublicTokenSessions(),
+      availableRoots: [...AVAILABLE_MCP_ROOTS],
+      recentActivity: repositoryStore.getMcpActivity(35),
+      ...generatedToken ? { generatedToken, generatedTokenHash, generatedTokenMask } : {}
+    };
+  }
+  async runSelfTest(reqHost, proto) {
+    const started = Date.now();
+    const cfg = this.getConfig().mcp;
+    const secrets = this.getSecretsStatus();
+    const urls = OAuthMcpService.buildDiscoveryUrls(reqHost, proto);
+    const checks = [];
+    checks.push({
+      id: "mcp-enabled",
+      label: "Servidor MCP ativo",
+      ok: cfg.enabled,
+      detail: cfg.enabled ? `Ativo em ${this.buildEndpointUrl(reqHost, proto)}` : 'Desativado \u2014 clique em "Ativar Conex\xE3o Universal".'
+    });
+    const prmValid = /^https?:\/\//i.test(urls.protectedResourceMetadataUrl) && /^https?:\/\//i.test(urls.authorizationServerMetadataUrl) && /^https?:\/\//i.test(urls.authorizationEndpoint) && /^https?:\/\//i.test(urls.tokenEndpoint);
+    checks.push({
+      id: "oauth-discovery",
+      label: "Descoberta OAuth 2.1 (RFC 9728 / 8414)",
+      ok: cfg.oauth.enabled && prmValid,
+      detail: cfg.oauth.enabled && prmValid ? `OAuth pronto (${cfg.oauth.requirePkce ? "PKCE S256 ativo" : "PKCE opcional"})` : "OAuth 2.1 desativado ou URLs de descoberta inv\xE1lidas."
+    });
+    const hostCount = cfg.oauth.allowedRedirectHosts.length;
+    checks.push({
+      id: "dcr-hosts",
+      label: "Registro Din\xE2mico (DCR) e hosts confi\xE1veis",
+      ok: cfg.oauth.enabled && cfg.oauth.allowDynamicRegistration && hostCount > 0,
+      detail: cfg.oauth.enabled && cfg.oauth.allowDynamicRegistration && hostCount > 0 ? `${hostCount} plataformas de IA liberadas com registro autom\xE1tico.` : "Ative o Registro Din\xE2mico (DCR) e mantenha ao menos 1 host permitido."
+    });
+    const oauthReady = (cfg.authMode === "oauth" || cfg.authMode === "both") && cfg.oauth.enabled;
+    const bearerReady = (cfg.authMode === "bearer" || cfg.authMode === "both") && secrets.hasMcpToken;
+    checks.push({
+      id: "auth-ready",
+      label: "Credenciais de autentica\xE7\xE3o prontas",
+      ok: oauthReady || bearerReady,
+      detail: oauthReady && bearerReady ? "OAuth 2.1 e Bearer Token configurados e prontos." : oauthReady ? "OAuth 2.1 pronto (ChatGPT, Claude, Cursor, VS Code)." : bearerReady ? "Bearer Token pronto para clientes IDE/cURL." : "Nenhum m\xE9todo de autentica\xE7\xE3o dispon\xEDvel."
+    });
+    let toolsCount = 0;
+    let probeOk = false;
+    let probeDetail = "Falha ao sondar ferramentas MCP.";
+    try {
+      const initRes = await this.handleMcpJsonRpc({
+        jsonrpc: "2.0",
+        id: "self-test-init",
+        method: "initialize",
+        params: {
+          protocolVersion: MCP_PROTOCOL_VERSION,
+          capabilities: {},
+          clientInfo: { name: "megastream-self-test", version: "1.0.0" }
+        }
+      });
+      const listRes = await this.handleMcpJsonRpc({
+        jsonrpc: "2.0",
+        id: "self-test-tools",
+        method: "tools/list"
+      });
+      const initPayload = initRes.payload;
+      const listPayload = listRes.payload;
+      const tools = Array.isArray(listPayload?.result?.tools) ? listPayload.result.tools : [];
+      toolsCount = tools.length;
+      probeOk = Boolean(initPayload?.result?.serverInfo?.name) && toolsCount > 0;
+      probeDetail = probeOk ? `${toolsCount} ferramentas dispon\xEDveis (escrita ${cfg.allowFileWrite ? "liberada" : "bloqueada"}).` : "Handshake MCP n\xE3o retornou ferramentas.";
+    } catch (err) {
+      probeDetail = err instanceof Error ? err.message : probeDetail;
+    }
+    checks.push({
+      id: "mcp-probe",
+      label: "Teste interno JSON-RPC (initialize + tools/list)",
+      ok: probeOk,
+      detail: probeDetail
+    });
+    return {
+      overallOk: checks.every((c) => c.ok),
+      latencyMs: Date.now() - started,
+      checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      checks,
+      toolsCount
+    };
+  }
+  generateMcpToken() {
+    const raw = `ms_mcp_${crypto4.randomBytes(24).toString("base64url")}`;
+    const tokenHash = hashToken(raw);
+    const tokenMask = maskTokenPreview(raw);
+    const secrets = repositoryStore.getAdminSecrets();
+    repositoryStore.saveAdminSecrets({
+      ...secrets,
+      mcpTokenHash: tokenHash,
+      mcpTokenMask: tokenMask,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    repositoryStore.addLog({
+      level: "info",
+      service: "ConnectionsService",
+      message: "Novo token de acesso MCP gerado pelo administrador."
+    });
+    repositoryStore.addMcpActivity({
+      tool: "auth:rotate_token",
+      status: "ok",
+      message: "Token MCP gerado/rotacionado."
+    });
+    return {
+      token: raw,
+      tokenHash,
+      tokenMask,
+      secretsStatus: this.getSecretsStatus()
+    };
+  }
+  revokeMcpToken() {
+    const secrets = repositoryStore.getAdminSecrets();
+    const next = { ...secrets, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+    delete next.mcpTokenHash;
+    delete next.mcpTokenMask;
+    repositoryStore.saveAdminSecrets(next);
+    repositoryStore.addLog({
+      level: "warn",
+      service: "ConnectionsService",
+      message: "Token de acesso MCP revogado pelo administrador."
+    });
+    repositoryStore.addMcpActivity({
+      tool: "auth:revoke_token",
+      status: "ok",
+      message: "Token MCP revogado."
+    });
+    return this.getSecretsStatus();
+  }
+  verifyMcpRequest(authHeader, customHeader) {
+    const mcpCfg = this.getConfig().mcp;
+    const rawHeader = typeof authHeader === "string" && authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : typeof customHeader === "string" ? customHeader.trim() : "";
+    if (!rawHeader || rawHeader.length < 12) {
+      return { ok: false, reason: "Token de autentica\xE7\xE3o ausente." };
+    }
+    const allowOAuth = (mcpCfg.authMode === "oauth" || mcpCfg.authMode === "both") && mcpCfg.oauth.enabled;
+    const allowBearer = mcpCfg.authMode === "bearer" || mcpCfg.authMode === "both";
+    if (allowOAuth && rawHeader.startsWith("ms_oa_")) {
+      const oauth = OAuthMcpService.verifyOAuthAccessToken(rawHeader);
+      if (oauth) {
+        return {
+          ok: true,
+          method: "oauth",
+          scopes: oauth.scopes,
+          clientName: oauth.clientName
+        };
+      }
+      return { ok: false, reason: "Token OAuth inv\xE1lido ou expirado." };
+    }
+    if (allowBearer && this.verifyMcpAuthHeader(authHeader, customHeader)) {
+      return { ok: true, method: "bearer" };
+    }
+    return { ok: false, reason: "Credencial MCP inv\xE1lida para o modo de autentica\xE7\xE3o configurado." };
+  }
+  verifyMcpAuthHeader(authHeader, customHeader) {
+    const rawHeader = typeof authHeader === "string" && authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : typeof customHeader === "string" ? customHeader.trim() : "";
+    if (!rawHeader || rawHeader.length < 12) return false;
+    const incomingHash = hashToken(rawHeader);
+    const secrets = repositoryStore.getAdminSecrets();
+    const customHash = secrets.mcpTokenHash?.trim().toLowerCase() ?? "";
+    if (customHash && timingSafeHexEqual2(incomingHash, customHash)) {
+      return true;
+    }
+    const envToken = process.env.MCP_ACCESS_TOKEN?.trim() ?? "";
+    if (envToken && timingSafeHexEqual2(incomingHash, hashToken(envToken))) {
+      return true;
+    }
+    return false;
+  }
+  getActiveFtpPassword(overridePassword) {
+    if (typeof overridePassword === "string" && overridePassword.length > 0) {
+      return overridePassword;
+    }
+    const secrets = repositoryStore.getAdminSecrets();
+    if (secrets.ftpPassword && secrets.ftpPassword.length > 0) {
+      return secrets.ftpPassword;
+    }
+    return process.env.FTP_PASSWORD ?? "";
+  }
+  async resolveSafeAbsolutePath(rawPath, allowedRoots, mode, mustExist = true) {
+    const check = isWorkspacePathAllowed(rawPath, allowedRoots, mode);
+    if (!check.allowed || !check.normalizedPath) {
+      return { ok: false, error: check.reason || "Caminho n\xE3o permitido." };
+    }
+    const absPath = path5.resolve(WORKSPACE_ROOT, check.normalizedPath);
+    if (!absPath.startsWith(WORKSPACE_ROOT + path5.sep)) {
+      return { ok: false, error: "Acesso fora do diret\xF3rio do projeto bloqueado." };
+    }
+    if (mustExist) {
+      try {
+        const real = await fs5.realpath(absPath);
+        if (!real.startsWith(WORKSPACE_ROOT + path5.sep) && real !== WORKSPACE_ROOT) {
+          return { ok: false, error: "Link simb\xF3lico fora do projeto bloqueado." };
+        }
+      } catch {
+        return { ok: false, error: `Arquivo ou pasta n\xE3o encontrado: ${check.normalizedPath}` };
+      }
+    } else {
+      let cursor = path5.dirname(absPath);
+      while (cursor !== WORKSPACE_ROOT && cursor.startsWith(WORKSPACE_ROOT + path5.sep)) {
+        try {
+          const realParent = await fs5.realpath(cursor);
+          if (!realParent.startsWith(WORKSPACE_ROOT + path5.sep) && realParent !== WORKSPACE_ROOT) {
+            return { ok: false, error: "Diret\xF3rio pai aponta para fora do projeto." };
+          }
+          break;
+        } catch {
+          const nextCursor = path5.dirname(cursor);
+          if (nextCursor === cursor) break;
+          cursor = nextCursor;
+        }
+      }
+    }
+    return { ok: true, absPath, relPath: check.normalizedPath };
+  }
+  hasScope(scopes, required) {
+    if (!scopes) return true;
+    return scopes.includes(required);
+  }
+  getMcpTools(mcpCfg, scopes) {
+    const tools = [
+      {
+        name: "project_info",
+        description: "Retorna informa\xE7\xF5es gerais do projeto e permiss\xF5es ativas no servidor MCP.",
+        inputSchema: {
+          type: "object",
+          properties: {}
+        }
+      }
+    ];
+    if (mcpCfg.allowDirectoryList && this.hasScope(scopes, "mcp:read")) {
+      tools.push({
+        name: "list_files",
+        description: "Lista arquivos e pastas permitidos do projeto.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: {
+              type: "string",
+              description: "Caminho relativo (vazio para listar a raiz permitida). Ex: src/pages"
+            },
+            recursive: {
+              type: "boolean",
+              description: "Se verdadeiro, lista at\xE9 3 n\xEDveis de profundidade (m\xE1x. 200 itens)."
+            }
+          }
+        }
+      });
+    }
+    if (mcpCfg.allowFileRead && this.hasScope(scopes, "mcp:read")) {
+      tools.push(
+        {
+          name: "read_file",
+          description: "L\xEA o conte\xFAdo UTF-8 de um arquivo permitido do projeto.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              path: { type: "string", description: "Caminho relativo do arquivo. Ex: src/App.tsx" }
+            },
+            required: ["path"]
+          }
+        },
+        {
+          name: "search_code",
+          description: "Busca texto simples nos arquivos permitidos do projeto.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              query: { type: "string", description: "Texto a buscar (m\xEDn. 2 caracteres)." },
+              path: { type: "string", description: "Pasta relativa opcional. Ex: src" },
+              maxResults: { type: "number", description: "M\xE1ximo de ocorr\xEAncias (1 a 50)." }
+            },
+            required: ["query"]
+          }
+        }
+      );
+    }
+    if (mcpCfg.allowFileWrite && this.hasScope(scopes, "mcp:write")) {
+      tools.push(
+        {
+          name: "write_file",
+          description: "Cria ou sobrescreve um arquivo UTF-8 dentro das pastas permitidas.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              path: { type: "string", description: "Caminho relativo do arquivo." },
+              content: { type: "string", description: "Conte\xFAdo completo do arquivo." }
+            },
+            required: ["path", "content"]
+          }
+        },
+        {
+          name: "patch_file",
+          description: "Substitui um trecho exato de texto dentro de um arquivo permitido.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              path: { type: "string", description: "Caminho relativo do arquivo." },
+              search: { type: "string", description: "Trecho exato a localizar." },
+              replace: { type: "string", description: "Novo trecho para substituir." }
+            },
+            required: ["path", "search", "replace"]
+          }
+        }
+      );
+    }
+    if (mcpCfg.allowFileDelete && this.hasScope(scopes, "mcp:delete")) {
+      tools.push({
+        name: "delete_file",
+        description: "Remove um arquivo (n\xE3o pastas) dentro das ra\xEDzes permitidas.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "Caminho relativo do arquivo." }
+          },
+          required: ["path"]
+        }
+      });
+    }
+    return tools;
+  }
+  async listWorkspaceTree(baseRelPath, allowedRoots, recursive, maxEntries = 200) {
+    const results = [];
+    if (!baseRelPath) {
+      for (const root of allowedRoots) {
+        try {
+          const stat = await fs5.stat(path5.resolve(WORKSPACE_ROOT, root));
+          if (stat.isDirectory()) {
+            results.push({ path: root, type: "directory" });
+            if (recursive && results.length < maxEntries) {
+              await this.walkDirectory(root, allowedRoots, 1, 3, maxEntries, results);
+            }
+          }
+        } catch {
+        }
+      }
+      for (const file of ALLOWED_ROOT_CONFIG_FILES) {
+        if (results.length >= maxEntries) break;
+        try {
+          const stat = await fs5.stat(path5.resolve(WORKSPACE_ROOT, file));
+          if (stat.isFile()) {
+            results.push({ path: file, type: "file", size: stat.size });
+          }
+        } catch {
+        }
+      }
+      return results;
+    }
+    const cleanBase = sanitizeRelativeWorkspacePath(baseRelPath);
+    if (!cleanBase) throw new Error("Caminho inv\xE1lido.");
+    const top = cleanBase.split("/")[0]?.toLowerCase() ?? "";
+    if (!allowedRoots.map((r) => r.toLowerCase()).includes(top) || isSensitiveWorkspacePath(cleanBase)) {
+      throw new Error("Diret\xF3rio n\xE3o permitido.");
+    }
+    const resolved = path5.resolve(WORKSPACE_ROOT, cleanBase);
+    if (!resolved.startsWith(WORKSPACE_ROOT + path5.sep)) {
+      throw new Error("Diret\xF3rio fora do projeto.");
+    }
+    await this.walkDirectory(cleanBase, allowedRoots, 0, recursive ? 3 : 0, maxEntries, results);
+    return results;
+  }
+  async walkDirectory(relDir, allowedRoots, depth, maxDepth, maxEntries, results) {
+    if (results.length >= maxEntries) return;
+    const absDir = path5.resolve(WORKSPACE_ROOT, relDir);
+    if (!absDir.startsWith(WORKSPACE_ROOT + path5.sep)) return;
+    const entries = await fs5.readdir(absDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (results.length >= maxEntries) break;
+      if (entry.isSymbolicLink()) continue;
+      if (BLOCKED_DIR_SEGMENTS.has(entry.name.toLowerCase())) continue;
+      const childRel = `${relDir}/${entry.name}`;
+      if (isSensitiveWorkspacePath(childRel)) continue;
+      if (entry.isDirectory()) {
+        results.push({ path: childRel, type: "directory" });
+        if (depth < maxDepth) {
+          await this.walkDirectory(childRel, allowedRoots, depth + 1, maxDepth, maxEntries, results);
+        }
+      } else if (entry.isFile()) {
+        try {
+          const stat = await fs5.stat(path5.resolve(WORKSPACE_ROOT, childRel));
+          results.push({ path: childRel, type: "file", size: stat.size });
+        } catch {
+          results.push({ path: childRel, type: "file" });
+        }
+      }
+    }
+  }
+  async executeMcpTool(toolName, args, mcpCfg, scopes) {
+    const maxBytes = mcpCfg.maxFileSizeKb * 1024;
+    if (toolName === "project_info") {
+      repositoryStore.addMcpActivity({
+        tool: "project_info",
+        status: "ok",
+        message: "Metadados do projeto consultados."
+      });
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                name: "MegaStream",
+                protocolVersion: MCP_PROTOCOL_VERSION,
+                allowedRoots: mcpCfg.allowedRoots,
+                permissions: {
+                  read: mcpCfg.allowFileRead && this.hasScope(scopes, "mcp:read"),
+                  list: mcpCfg.allowDirectoryList && this.hasScope(scopes, "mcp:read"),
+                  write: mcpCfg.allowFileWrite && this.hasScope(scopes, "mcp:write"),
+                  delete: mcpCfg.allowFileDelete && this.hasScope(scopes, "mcp:delete")
+                },
+                maxFileSizeKb: mcpCfg.maxFileSizeKb
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+    if (toolName === "list_files") {
+      if (!mcpCfg.allowDirectoryList || !this.hasScope(scopes, "mcp:read")) {
+        repositoryStore.addMcpActivity({
+          tool: "list_files",
+          status: "denied",
+          message: "Listagem desabilitada nas configura\xE7\xF5es ou escopo OAuth insuficiente."
+        });
+        return { isError: true, content: [{ type: "text", text: "Listagem de arquivos desabilitada." }] };
+      }
+      const relPath = typeof args.path === "string" ? args.path.trim() : "";
+      const recursive = Boolean(args.recursive);
+      const list = await this.listWorkspaceTree(relPath, mcpCfg.allowedRoots, recursive);
+      repositoryStore.addMcpActivity({
+        tool: "list_files",
+        targetPath: relPath || "/",
+        status: "ok",
+        message: `${list.length} itens listados.`
+      });
+      return { content: [{ type: "text", text: JSON.stringify(list, null, 2) }] };
+    }
+    if (toolName === "read_file") {
+      if (!mcpCfg.allowFileRead || !this.hasScope(scopes, "mcp:read")) {
+        repositoryStore.addMcpActivity({
+          tool: "read_file",
+          targetPath: String(args.path || ""),
+          status: "denied",
+          message: "Leitura desabilitada nas configura\xE7\xF5es ou escopo OAuth insuficiente."
+        });
+        return { isError: true, content: [{ type: "text", text: "Leitura de arquivos desabilitada." }] };
+      }
+      const check = await this.resolveSafeAbsolutePath(
+        String(args.path || ""),
+        mcpCfg.allowedRoots,
+        "read",
+        true
+      );
+      if (!check.ok) {
+        repositoryStore.addMcpActivity({
+          tool: "read_file",
+          targetPath: String(args.path || "").slice(0, 120),
+          status: "denied",
+          message: check.error
+        });
+        return { isError: true, content: [{ type: "text", text: check.error }] };
+      }
+      const stat = await fs5.stat(check.absPath);
+      if (!stat.isFile()) {
+        return { isError: true, content: [{ type: "text", text: "O caminho informado n\xE3o \xE9 um arquivo." }] };
+      }
+      if (stat.size > maxBytes) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Arquivo excede o limite de ${mcpCfg.maxFileSizeKb} KB.` }]
+        };
+      }
+      const text = await fs5.readFile(check.absPath, "utf-8");
+      repositoryStore.addMcpActivity({
+        tool: "read_file",
+        targetPath: check.relPath,
+        status: "ok",
+        message: `Leitura conclu\xEDda (${stat.size} bytes).`
+      });
+      return { content: [{ type: "text", text }] };
+    }
+    if (toolName === "search_code") {
+      if (!mcpCfg.allowFileRead || !this.hasScope(scopes, "mcp:read")) {
+        return { isError: true, content: [{ type: "text", text: "Leitura de arquivos desabilitada." }] };
+      }
+      const query = typeof args.query === "string" ? args.query.trim() : "";
+      if (query.length < 2) {
+        return { isError: true, content: [{ type: "text", text: "A busca precisa de ao menos 2 caracteres." }] };
+      }
+      const basePath = typeof args.path === "string" ? args.path.trim() : "";
+      const maxResults = Math.max(1, Math.min(50, Number(args.maxResults) || 25));
+      const tree = await this.listWorkspaceTree(basePath, mcpCfg.allowedRoots, true, 250);
+      const qLower = query.toLowerCase();
+      const matches = [];
+      for (const item of tree) {
+        if (item.type !== "file" || matches.length >= maxResults) continue;
+        if ((item.size ?? 0) > maxBytes) continue;
+        const resolved = await this.resolveSafeAbsolutePath(item.path, mcpCfg.allowedRoots, "read", true);
+        if (!resolved.ok) continue;
+        try {
+          const content = await fs5.readFile(resolved.absPath, "utf-8");
+          const lines = content.split("\n");
+          for (let i = 0; i < lines.length; i += 1) {
+            if (lines[i].toLowerCase().includes(qLower)) {
+              matches.push({
+                path: item.path,
+                line: i + 1,
+                snippet: lines[i].trim().slice(0, 200)
+              });
+              if (matches.length >= maxResults) break;
+            }
+          }
+        } catch {
+        }
+      }
+      repositoryStore.addMcpActivity({
+        tool: "search_code",
+        targetPath: basePath || "/",
+        status: "ok",
+        message: `${matches.length} correspond\xEAncias encontradas.`
+      });
+      return { content: [{ type: "text", text: JSON.stringify(matches, null, 2) }] };
+    }
+    if (toolName === "write_file") {
+      if (!mcpCfg.allowFileWrite || !this.hasScope(scopes, "mcp:write")) {
+        repositoryStore.addMcpActivity({
+          tool: "write_file",
+          targetPath: String(args.path || ""),
+          status: "denied",
+          message: "Escrita desabilitada nas configura\xE7\xF5es ou escopo OAuth insuficiente."
+        });
+        return { isError: true, content: [{ type: "text", text: "Escrita de arquivos desabilitada no painel." }] };
+      }
+      const content = typeof args.content === "string" ? args.content : null;
+      if (content === null) {
+        return { isError: true, content: [{ type: "text", text: "Par\xE2metro content inv\xE1lido." }] };
+      }
+      if (Buffer.byteLength(content, "utf-8") > maxBytes) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Conte\xFAdo excede o limite de ${mcpCfg.maxFileSizeKb} KB.` }]
+        };
+      }
+      const check = await this.resolveSafeAbsolutePath(
+        String(args.path || ""),
+        mcpCfg.allowedRoots,
+        "write",
+        false
+      );
+      if (!check.ok) {
+        repositoryStore.addMcpActivity({
+          tool: "write_file",
+          targetPath: String(args.path || "").slice(0, 120),
+          status: "denied",
+          message: check.error
+        });
+        return { isError: true, content: [{ type: "text", text: check.error }] };
+      }
+      await fs5.mkdir(path5.dirname(check.absPath), { recursive: true });
+      await fs5.writeFile(check.absPath, content, "utf-8");
+      repositoryStore.addMcpActivity({
+        tool: "write_file",
+        targetPath: check.relPath,
+        status: "ok",
+        message: `Arquivo salvo (${Buffer.byteLength(content, "utf-8")} bytes).`
+      });
+      return {
+        content: [{ type: "text", text: `Arquivo "${check.relPath}" salvo com sucesso.` }]
+      };
+    }
+    if (toolName === "patch_file") {
+      if (!mcpCfg.allowFileWrite || !this.hasScope(scopes, "mcp:write")) {
+        repositoryStore.addMcpActivity({
+          tool: "patch_file",
+          targetPath: String(args.path || ""),
+          status: "denied",
+          message: "Edi\xE7\xE3o desabilitada nas configura\xE7\xF5es ou escopo OAuth insuficiente."
+        });
+        return { isError: true, content: [{ type: "text", text: "Edi\xE7\xE3o de arquivos desabilitada no painel." }] };
+      }
+      const search = typeof args.search === "string" ? args.search : "";
+      const replace = typeof args.replace === "string" ? args.replace : "";
+      if (!search) {
+        return { isError: true, content: [{ type: "text", text: "Par\xE2metro search obrigat\xF3rio." }] };
+      }
+      const check = await this.resolveSafeAbsolutePath(
+        String(args.path || ""),
+        mcpCfg.allowedRoots,
+        "write",
+        true
+      );
+      if (!check.ok) {
+        repositoryStore.addMcpActivity({
+          tool: "patch_file",
+          targetPath: String(args.path || "").slice(0, 120),
+          status: "denied",
+          message: check.error
+        });
+        return { isError: true, content: [{ type: "text", text: check.error }] };
+      }
+      const current = await fs5.readFile(check.absPath, "utf-8");
+      if (!current.includes(search)) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Trecho informado em search n\xE3o foi encontrado no arquivo." }]
+        };
+      }
+      const updated = current.replace(search, replace);
+      if (Buffer.byteLength(updated, "utf-8") > maxBytes) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Resultado excede o limite de ${mcpCfg.maxFileSizeKb} KB.` }]
+        };
+      }
+      await fs5.writeFile(check.absPath, updated, "utf-8");
+      repositoryStore.addMcpActivity({
+        tool: "patch_file",
+        targetPath: check.relPath,
+        status: "ok",
+        message: "Patch aplicado com sucesso."
+      });
+      return {
+        content: [{ type: "text", text: `Patch aplicado com sucesso em "${check.relPath}".` }]
+      };
+    }
+    if (toolName === "delete_file") {
+      if (!mcpCfg.allowFileDelete || !this.hasScope(scopes, "mcp:delete")) {
+        repositoryStore.addMcpActivity({
+          tool: "delete_file",
+          targetPath: String(args.path || ""),
+          status: "denied",
+          message: "Exclus\xE3o desabilitada nas configura\xE7\xF5es ou escopo OAuth insuficiente."
+        });
+        return { isError: true, content: [{ type: "text", text: "Exclus\xE3o de arquivos desabilitada no painel." }] };
+      }
+      const check = await this.resolveSafeAbsolutePath(
+        String(args.path || ""),
+        mcpCfg.allowedRoots,
+        "delete",
+        true
+      );
+      if (!check.ok) {
+        repositoryStore.addMcpActivity({
+          tool: "delete_file",
+          targetPath: String(args.path || "").slice(0, 120),
+          status: "denied",
+          message: check.error
+        });
+        return { isError: true, content: [{ type: "text", text: check.error }] };
+      }
+      const stat = await fs5.stat(check.absPath);
+      if (!stat.isFile()) {
+        return { isError: true, content: [{ type: "text", text: "Somente arquivos individuais podem ser removidos." }] };
+      }
+      await fs5.unlink(check.absPath);
+      repositoryStore.addMcpActivity({
+        tool: "delete_file",
+        targetPath: check.relPath,
+        status: "ok",
+        message: "Arquivo removido."
+      });
+      return { content: [{ type: "text", text: `Arquivo "${check.relPath}" removido com sucesso.` }] };
+    }
+    return { isError: true, content: [{ type: "text", text: `Ferramenta desconhecida: ${toolName}` }] };
+  }
+  async handleMcpJsonRpc(body, authContext) {
+    const req = body ?? {};
+    const id = req.id ?? null;
+    const method = typeof req.method === "string" ? req.method : "";
+    if (method === "notifications/initialized" || method.startsWith("notifications/")) {
+      return { status: 202, payload: null };
+    }
+    const mcpCfg = this.getConfig().mcp;
+    const scopes = authContext?.scopes;
+    try {
+      if (method === "initialize") {
+        repositoryStore.addMcpActivity({
+          tool: "initialize",
+          targetPath: authContext?.clientName,
+          status: "ok",
+          message: authContext?.method === "oauth" ? `Cliente OAuth "${authContext.clientName || "IA"}" conectado (${(scopes ?? []).join(", ")}).` : "Cliente IA conectado ao servidor MCP via Bearer Token."
+        });
+        return {
+          status: 200,
+          payload: {
+            jsonrpc: "2.0",
+            id,
+            result: {
+              protocolVersion: MCP_PROTOCOL_VERSION,
+              capabilities: {
+                tools: { listChanged: false },
+                resources: { listChanged: false }
+              },
+              serverInfo: {
+                name: "megastream-project-mcp",
+                version: "1.1.0"
+              }
+            }
+          }
+        };
+      }
+      if (method === "ping") {
+        return { status: 200, payload: { jsonrpc: "2.0", id, result: {} } };
+      }
+      if (method === "tools/list") {
+        return {
+          status: 200,
+          payload: {
+            jsonrpc: "2.0",
+            id,
+            result: { tools: this.getMcpTools(mcpCfg, scopes) }
+          }
+        };
+      }
+      if (method === "tools/call") {
+        const name = typeof req.params?.name === "string" ? req.params.name : "";
+        const args = req.params?.arguments && typeof req.params.arguments === "object" ? req.params.arguments : {};
+        const result = await this.executeMcpTool(name, args, mcpCfg, scopes);
+        return { status: 200, payload: { jsonrpc: "2.0", id, result } };
+      }
+      if (method === "resources/list") {
+        return {
+          status: 200,
+          payload: {
+            jsonrpc: "2.0",
+            id,
+            result: {
+              resources: [
+                {
+                  uri: "project://structure",
+                  name: "Estrutura do Projeto MegaStream",
+                  description: "\xC1rvore de arquivos permitidos no workspace.",
+                  mimeType: "application/json"
+                }
+              ]
+            }
+          }
+        };
+      }
+      if (method === "resources/read") {
+        const uri = typeof req.params?.uri === "string" ? req.params.uri : "";
+        if (uri !== "project://structure" || !mcpCfg.allowDirectoryList || !this.hasScope(scopes, "mcp:read")) {
+          return {
+            status: 200,
+            payload: {
+              jsonrpc: "2.0",
+              id,
+              error: { code: -32602, message: "Recurso n\xE3o encontrado ou desabilitado." }
+            }
+          };
+        }
+        const tree = await this.listWorkspaceTree("", mcpCfg.allowedRoots, true, 200);
+        return {
+          status: 200,
+          payload: {
+            jsonrpc: "2.0",
+            id,
+            result: {
+              contents: [
+                {
+                  uri,
+                  mimeType: "application/json",
+                  text: JSON.stringify(tree, null, 2)
+                }
+              ]
+            }
+          }
+        };
+      }
+      return {
+        status: 200,
+        payload: {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32601, message: `M\xE9todo MCP n\xE3o suportado: ${method}` }
+        }
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Erro interno no servidor MCP.";
+      repositoryStore.addMcpActivity({
+        tool: method || "unknown",
+        status: "error",
+        message
+      });
+      return {
+        status: 200,
+        payload: {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32e3, message }
+        }
+      };
+    }
+  }
+  async validateFtpHostPublic(rawHost) {
+    const host = sanitizeFtpHost(rawHost);
+    if (!host) {
+      throw new Error("Informe um host FTP/FTPS v\xE1lido (ex: ftp.seudominio.com).");
+    }
+    if (isBlockedOutboundHost(host)) {
+      throw new Error("Endere\xE7os locais ou privados s\xE3o bloqueados para conex\xF5es FTP.");
+    }
+    const records = await dns.lookup(host, { all: true }).catch(() => []);
+    if (records.length === 0) {
+      throw new Error(`N\xE3o foi poss\xEDvel resolver o host FTP "${host}".`);
+    }
+    for (const rec of records) {
+      if (isBlockedOutboundHost(rec.address)) {
+        throw new Error("O host FTP resolve para um endere\xE7o interno/bloqueado por seguran\xE7a.");
+      }
+    }
+    return host;
+  }
+  async withFtpClient(overrideConfig, overridePassword, fn) {
+    const cfg = sanitizeFtpConfig(overrideConfig, this.getConfig().ftp);
+    const host = await this.validateFtpHostPublic(cfg.host);
+    if (!cfg.username) {
+      throw new Error("Informe o usu\xE1rio FTP antes de conectar.");
+    }
+    const password = this.getActiveFtpPassword(overridePassword);
+    if (!password) {
+      throw new Error("Informe e salve a senha FTP antes de conectar.");
+    }
+    const client = new FtpClient(1e4);
+    client.ftp.verbose = false;
+    const started = Date.now();
+    try {
+      await client.access({
+        host,
+        port: cfg.port,
+        user: cfg.username,
+        password,
+        secure: cfg.protocol === "ftps",
+        secureOptions: cfg.protocol === "ftps" ? { rejectUnauthorized: cfg.rejectUnauthorized } : void 0
+      });
+      if (!cfg.passive) {
+      }
+      const result = await fn(client, { ...cfg, host });
+      return { result, latencyMs: Date.now() - started, cfg: { ...cfg, host } };
+    } finally {
+      client.close();
+    }
+  }
+  async testFtpConnection(overrideConfig, overridePassword) {
+    const started = Date.now();
+    try {
+      const { result, latencyMs, cfg } = await this.withFtpClient(
+        overrideConfig,
+        overridePassword,
+        async (client, resolvedCfg) => {
+          const remoteDir = sanitizeRemotePath(resolvedCfg.remotePath, "/");
+          const list = await client.list(remoteDir);
+          return { count: list.length, remoteDir };
+        }
+      );
+      repositoryStore.addLog({
+        level: "info",
+        service: "ConnectionsService",
+        message: `Conex\xE3o ${cfg.protocol.toUpperCase()} validada com ${cfg.host}:${cfg.port} (${latencyMs}ms).`
+      });
+      return {
+        ok: true,
+        latencyMs,
+        remotePath: result.remoteDir,
+        message: `Conectado com sucesso em ${cfg.host}:${cfg.port} (${result.count} itens em ${result.remoteDir}).`
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - started,
+        message: err instanceof Error ? err.message : "Falha ao conectar no servidor FTP/FTPS."
+      };
+    }
+  }
+  async listFtpDirectory(remotePath, overrideConfig, overridePassword) {
+    const started = Date.now();
+    try {
+      const { result, latencyMs } = await this.withFtpClient(
+        overrideConfig,
+        overridePassword,
+        async (client, cfg) => {
+          const targetDir = sanitizeRemotePath(remotePath ?? cfg.remotePath, cfg.remotePath || "/");
+          const items = await client.list(targetDir);
+          const entries = items.filter((item) => item.name !== "." && item.name !== "..").slice(0, 200).map((item) => {
+            const type = item.type === FtpFileType.Directory ? "directory" : item.type === FtpFileType.File ? "file" : item.type === FtpFileType.SymbolicLink ? "symlink" : "other";
+            return {
+              name: item.name,
+              type,
+              size: item.size,
+              modifiedAt: item.modifiedAt ? item.modifiedAt.toISOString() : "",
+              path: sanitizeRemotePath(`${targetDir}/${item.name}`, "/")
+            };
+          }).sort((a, b) => {
+            if (a.type === "directory" && b.type !== "directory") return -1;
+            if (a.type !== "directory" && b.type === "directory") return 1;
+            return a.name.localeCompare(b.name);
+          });
+          return { entries, targetDir };
+        }
+      );
+      return {
+        ok: true,
+        latencyMs,
+        remotePath: result.targetDir,
+        entries: result.entries,
+        message: `${result.entries.length} itens encontrados em ${result.targetDir}.`
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - started,
+        message: err instanceof Error ? err.message : "Erro ao listar diret\xF3rio remoto FTP."
+      };
+    }
+  }
+  async collectPushFiles(targetPath, maxFiles = 120) {
+    const cfg = this.getConfig().mcp;
+    const check = await this.resolveSafeAbsolutePath(targetPath, cfg.allowedRoots, "ftp_push", true);
+    if (!check.ok) {
+      throw new Error(check.error);
+    }
+    const stat = await fs5.stat(check.absPath);
+    if (stat.isFile()) return [check.relPath];
+    if (!stat.isDirectory()) return [];
+    const out = [];
+    const walk = async (relDir) => {
+      if (out.length >= maxFiles) return;
+      const abs = path5.resolve(WORKSPACE_ROOT, relDir);
+      if (!abs.startsWith(WORKSPACE_ROOT + path5.sep)) return;
+      const entries = await fs5.readdir(abs, { withFileTypes: true });
+      for (const entry of entries) {
+        if (out.length >= maxFiles) break;
+        if (entry.isSymbolicLink()) continue;
+        const child = `${relDir}/${entry.name}`;
+        if (entry.name.startsWith(".env") && entry.name !== ".env.example") continue;
+        if (/\.(?:pem|key|p12|pfx)$/i.test(entry.name)) continue;
+        if (relDir.split("/")[0]?.toLowerCase() !== "dist" && isSensitiveWorkspacePath(child)) {
+          continue;
+        }
+        if (entry.isDirectory()) {
+          if (relDir.split("/")[0]?.toLowerCase() !== "dist" && BLOCKED_DIR_SEGMENTS.has(entry.name.toLowerCase())) {
+            continue;
+          }
+          await walk(child);
+        } else if (entry.isFile()) {
+          out.push(child);
+        }
+      }
+    };
+    await walk(check.relPath);
+    return out;
+  }
+  async pushToFtp(params) {
+    const started = Date.now();
+    try {
+      const files = await this.collectPushFiles(params.localPath, 150);
+      if (files.length === 0) {
+        return {
+          ok: false,
+          latencyMs: Date.now() - started,
+          message: "Nenhum arquivo eleg\xEDvel encontrado para envio."
+        };
+      }
+      const { result, latencyMs } = await this.withFtpClient(
+        params.overrideConfig,
+        params.overridePassword,
+        async (client, cfg) => {
+          const baseRemote = sanitizeRemotePath(
+            params.remoteSubPath ? `${cfg.remotePath}/${params.remoteSubPath}` : cfg.remotePath,
+            cfg.remotePath || "/"
+          );
+          let uploadedCount = 0;
+          const failedFiles = [];
+          for (const rel of files) {
+            const localAbs = path5.resolve(WORKSPACE_ROOT, rel);
+            if (!localAbs.startsWith(WORKSPACE_ROOT + path5.sep)) continue;
+            const remoteTarget = sanitizeRemotePath(`${baseRemote}/${rel}`, baseRemote);
+            const remoteDir = path5.posix.dirname(remoteTarget);
+            try {
+              await client.ensureDir(remoteDir);
+              await client.uploadFrom(localAbs, remoteTarget);
+              uploadedCount += 1;
+            } catch {
+              failedFiles.push(rel);
+            }
+          }
+          return { uploadedCount, failedFiles, baseRemote };
+        }
+      );
+      repositoryStore.addLog({
+        level: result.failedFiles.length > 0 ? "warn" : "info",
+        service: "ConnectionsService",
+        message: `Envio FTP conclu\xEDdo: ${result.uploadedCount} enviados, ${result.failedFiles.length} falhas em ${result.baseRemote}.`
+      });
+      return {
+        ok: result.uploadedCount > 0 && result.failedFiles.length === 0,
+        latencyMs,
+        remotePath: result.baseRemote,
+        uploadedCount: result.uploadedCount,
+        failedFiles: result.failedFiles,
+        message: result.failedFiles.length === 0 ? `${result.uploadedCount} arquivo(s) enviados para ${result.baseRemote}.` : `${result.uploadedCount} enviado(s), ${result.failedFiles.length} falha(s) ao enviar.`
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - started,
+        message: err instanceof Error ? err.message : "Falha ao enviar arquivos via FTP."
+      };
+    }
+  }
+  async pullFileFromFtp(params) {
+    const started = Date.now();
+    try {
+      const mcpCfg = this.getConfig().mcp;
+      const check = await this.resolveSafeAbsolutePath(
+        params.localTargetPath,
+        mcpCfg.allowedRoots,
+        "write",
+        false
+      );
+      if (!check.ok) {
+        return { ok: false, latencyMs: Date.now() - started, message: check.error };
+      }
+      const remoteFile = sanitizeRemotePath(params.remoteFilePath, "");
+      if (!remoteFile || remoteFile === "/") {
+        return {
+          ok: false,
+          latencyMs: Date.now() - started,
+          message: "Informe um caminho de arquivo remoto v\xE1lido."
+        };
+      }
+      const { result, latencyMs } = await this.withFtpClient(
+        params.overrideConfig,
+        params.overridePassword,
+        async (client) => {
+          const maxBytes = mcpCfg.maxFileSizeKb * 1024;
+          const size = await client.size(remoteFile).catch(() => -1);
+          if (size > maxBytes) {
+            throw new Error(`Arquivo remoto excede o limite de ${mcpCfg.maxFileSizeKb} KB.`);
+          }
+          const chunks = [];
+          let totalBytes = 0;
+          const limiter = new Writable({
+            write(chunk, _encoding, callback) {
+              const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+              totalBytes += buf.length;
+              if (totalBytes > maxBytes) {
+                callback(new Error(`Arquivo remoto excede o limite de ${mcpCfg.maxFileSizeKb} KB.`));
+                return;
+              }
+              chunks.push(buf);
+              callback();
+            }
+          });
+          await client.downloadTo(limiter, remoteFile);
+          await fs5.mkdir(path5.dirname(check.absPath), { recursive: true });
+          const payload = Buffer.concat(chunks, totalBytes);
+          await fs5.writeFile(check.absPath, payload);
+          return { bytes: payload.length };
+        }
+      );
+      repositoryStore.addLog({
+        level: "info",
+        service: "ConnectionsService",
+        message: `Arquivo baixado via FTP: ${remoteFile} -> ${check.relPath} (${result.bytes} bytes).`
+      });
+      return {
+        ok: true,
+        latencyMs,
+        remotePath: remoteFile,
+        savedLocalPath: check.relPath,
+        bytesTransferred: result.bytes,
+        message: `Arquivo importado com sucesso para "${check.relPath}" (${result.bytes} bytes).`
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - started,
+        message: err instanceof Error ? err.message : "Falha ao baixar arquivo do FTP."
+      };
+    }
+  }
+};
+var ConnectionsService = new ConnectionsServiceImpl();
 
 // server/services/FavoritesService.ts
 var FavoritesServiceImpl = class {
@@ -13668,7 +16215,7 @@ var HistoryServiceImpl = class {
 var HistoryService = new HistoryServiceImpl();
 
 // server/services/ProfileService.ts
-import crypto3 from "node:crypto";
+import crypto5 from "node:crypto";
 
 // shared/profileUtils.ts
 var MAX_PROFILES_PER_ACCOUNT = 6;
@@ -13808,6 +16355,8 @@ function createDefaultProfiles(userId, ownerName) {
       preferredTheme: "cinematografico",
       preferredLanguage: "pt-BR",
       preferredQuality: "1080p",
+      preferredAudioLanguage: "pt",
+      preferredSubtitleLanguage: "pt",
       autoplayNext: true,
       createdAt: now,
       updatedAt: now
@@ -13840,7 +16389,7 @@ var ProfileServiceImpl = class {
       throw new Error(`Limite m\xE1ximo de ${maxProfiles} perfis por conta atingido.`);
     }
     const requestedId = typeof payload.id === "string" && isValidProfileId(payload.id) && !current.some((p) => p.id === payload.id) ? payload.id : null;
-    const profileId = requestedId ?? `prof_${crypto3.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    const profileId = requestedId ?? `prof_${crypto5.randomUUID().replace(/-/g, "").slice(0, 12)}`;
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const preset = getAvatarPresetById(payload.avatarId);
     const avatarId = preset ? preset.id : "custom";
@@ -13867,6 +16416,8 @@ var ProfileServiceImpl = class {
       preferredTheme: sanitizeProfileTheme(payload.preferredTheme, "cinematografico"),
       preferredLanguage: payload.preferredLanguage === "en-US" || payload.preferredLanguage === "es-ES" ? payload.preferredLanguage : "pt-BR",
       preferredQuality: payload.preferredQuality === "auto" || payload.preferredQuality === "720p" ? payload.preferredQuality : "1080p",
+      preferredAudioLanguage: ["pt", "en", "es", "fr", "de", "it", "ja", "ko", "hi", "ru", "ar", "zh", "nl", "pl", "tr", "original", "auto"].includes(payload.preferredAudioLanguage || "") ? payload.preferredAudioLanguage : "pt",
+      preferredSubtitleLanguage: ["pt", "en", "es", "fr", "de", "it", "ja", "ko", "hi", "ru", "ar", "zh", "nl", "pl", "tr", "off", "auto"].includes(payload.preferredSubtitleLanguage || "") ? payload.preferredSubtitleLanguage : "pt",
       autoplayNext: payload.autoplayNext !== void 0 ? Boolean(payload.autoplayNext) : true,
       createdAt: now,
       updatedAt: now
@@ -13915,6 +16466,8 @@ var ProfileServiceImpl = class {
       preferredTheme: payload.preferredTheme !== void 0 ? sanitizeProfileTheme(payload.preferredTheme, existing.preferredTheme) : existing.preferredTheme,
       preferredLanguage: payload.preferredLanguage === "pt-BR" || payload.preferredLanguage === "en-US" || payload.preferredLanguage === "es-ES" ? payload.preferredLanguage : existing.preferredLanguage,
       preferredQuality: payload.preferredQuality === "auto" || payload.preferredQuality === "1080p" || payload.preferredQuality === "720p" ? payload.preferredQuality : existing.preferredQuality,
+      preferredAudioLanguage: ["pt", "en", "es", "fr", "de", "it", "ja", "ko", "hi", "ru", "ar", "zh", "nl", "pl", "tr", "original", "auto"].includes(payload.preferredAudioLanguage || "") ? payload.preferredAudioLanguage : existing.preferredAudioLanguage || "pt",
+      preferredSubtitleLanguage: ["pt", "en", "es", "fr", "de", "it", "ja", "ko", "hi", "ru", "ar", "zh", "nl", "pl", "tr", "off", "auto"].includes(payload.preferredSubtitleLanguage || "") ? payload.preferredSubtitleLanguage : existing.preferredSubtitleLanguage || "pt",
       autoplayNext: payload.autoplayNext !== void 0 ? Boolean(payload.autoplayNext) : existing.autoplayNext,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
@@ -14045,6 +16598,7 @@ function createApiApp() {
   const app2 = express();
   app2.set("trust proxy", 1);
   app2.use(express.json({ limit: "1mb" }));
+  app2.use(express.urlencoded({ extended: false, limit: "256kb" }));
   app2.use("/api", rateLimitMiddleware(240, 6e4));
   app2.use("/api", (req, res, next) => {
     const p = req.path || "";
@@ -14119,17 +16673,21 @@ function createApiApp() {
       next(err);
     }
   });
-  app2.get("/api/catalog/home", async (_req, res, next) => {
+  app2.get("/api/catalog/home", async (req, res, next) => {
     try {
-      const data = await CatalogService.getHomeSections();
+      const requestedLocale = typeof req.query.locale === "string" ? req.query.locale : "";
+      const locale = ["pt-BR", "en-US", "es-ES"].includes(requestedLocale) ? requestedLocale : void 0;
+      const data = await CatalogService.getHomeSections(locale);
       res.json(data);
     } catch (err) {
       next(err);
     }
   });
-  app2.get("/api/genres", async (_req, res, next) => {
+  app2.get("/api/genres", async (req, res, next) => {
     try {
-      const genres = await TMDBService.getAllGenres();
+      const requestedLocale = typeof req.query.locale === "string" ? req.query.locale : "";
+      const locale = ["pt-BR", "en-US", "es-ES"].includes(requestedLocale) ? requestedLocale : void 0;
+      const genres = await TMDBService.getAllGenres(locale);
       res.json({ ...genres, providers: TMDB_BR_WATCH_PROVIDERS });
     } catch (err) {
       next(err);
@@ -14145,6 +16703,8 @@ function createApiApp() {
       const minRating = req.query.minRating ? Number(req.query.minRating) : null;
       const watchProvider = req.query.provider ? Number(req.query.provider) : null;
       const language = typeof req.query.language === "string" ? req.query.language : "all";
+      const requestedLocale = typeof req.query.locale === "string" ? req.query.locale : "";
+      const locale = ["pt-BR", "en-US", "es-ES"].includes(requestedLocale) ? requestedLocale : void 0;
       const country = typeof req.query.country === "string" ? req.query.country : "all";
       const rawSort = typeof req.query.sortBy === "string" ? req.query.sortBy : "popularity";
       const validSorts = [
@@ -14167,6 +16727,7 @@ function createApiApp() {
         minRating: Number.isFinite(minRating) ? minRating : null,
         watchProvider: Number.isFinite(watchProvider) ? watchProvider : null,
         language,
+        locale,
         country,
         sortBy,
         query,
@@ -14193,7 +16754,9 @@ function createApiApp() {
           demoMode: !TMDBService.isConfigured()
         });
       }
-      const data = await TMDBService.search(q, type, page, Number.isFinite(year) ? year : null);
+      const requestedLocale = typeof req.query.locale === "string" ? req.query.locale : "";
+      const locale = ["pt-BR", "en-US", "es-ES"].includes(requestedLocale) ? requestedLocale : void 0;
+      const data = await TMDBService.search(q, type, page, Number.isFinite(year) ? year : null, locale);
       res.json(data);
     } catch (err) {
       next(err);
@@ -14221,7 +16784,9 @@ function createApiApp() {
     try {
       const id = normalizeTmdbId(req.params.id);
       if (!id) return res.status(400).json({ error: "ID TMDB de filme inv\xE1lido." });
-      const detail = await TMDBService.getDetail(id, "movie");
+      const requestedLocale = typeof req.query.locale === "string" ? req.query.locale : "";
+      const locale = ["pt-BR", "en-US", "es-ES"].includes(requestedLocale) ? requestedLocale : void 0;
+      const detail = await TMDBService.getDetail(id, "movie", locale);
       if (!detail) return res.status(404).json({ error: "Filme n\xE3o encontrado." });
       res.json(detail);
     } catch (err) {
@@ -14232,7 +16797,9 @@ function createApiApp() {
     try {
       const id = normalizeTmdbId(req.params.id);
       if (!id) return res.status(400).json({ error: "ID TMDB inv\xE1lido." });
-      const detail = await TMDBService.getDetail(id, "movie");
+      const requestedLocale = typeof req.query.locale === "string" ? req.query.locale : "";
+      const locale = ["pt-BR", "en-US", "es-ES"].includes(requestedLocale) ? requestedLocale : void 0;
+      const detail = await TMDBService.getDetail(id, "movie", locale);
       res.json({ items: detail?.recommendations ?? [] });
     } catch (err) {
       next(err);
@@ -14259,7 +16826,9 @@ function createApiApp() {
     try {
       const id = normalizeTmdbId(req.params.id);
       if (!id) return res.status(400).json({ error: "ID TMDB de s\xE9rie inv\xE1lido." });
-      const detail = await TMDBService.getDetail(id, "tv");
+      const requestedLocale = typeof req.query.locale === "string" ? req.query.locale : "";
+      const locale = ["pt-BR", "en-US", "es-ES"].includes(requestedLocale) ? requestedLocale : void 0;
+      const detail = await TMDBService.getDetail(id, "tv", locale);
       if (!detail) return res.status(404).json({ error: "S\xE9rie n\xE3o encontrada." });
       res.json(detail);
     } catch (err) {
@@ -14271,7 +16840,9 @@ function createApiApp() {
       const id = normalizeTmdbId(req.params.id);
       if (!id) return res.status(400).json({ error: "ID TMDB de s\xE9rie inv\xE1lido." });
       const seasonNumber = req.query.season ? Number(req.query.season) : 1;
-      const detail = await TMDBService.getSeasonEpisodes(id, Math.max(0, seasonNumber));
+      const requestedLocale = typeof req.query.locale === "string" ? req.query.locale : "";
+      const locale = ["pt-BR", "en-US", "es-ES"].includes(requestedLocale) ? requestedLocale : void 0;
+      const detail = await TMDBService.getSeasonEpisodes(id, Math.max(0, seasonNumber), locale);
       res.json(detail);
     } catch (err) {
       next(err);
@@ -14439,6 +17010,8 @@ function createApiApp() {
     try {
       const prompt = typeof req.body?.prompt === "string" ? req.body.prompt : "";
       const preferredMediaType = req.body?.mediaType === "movie" || req.body?.mediaType === "tv" ? req.body.mediaType : "all";
+      const requestedLocale = typeof req.body?.locale === "string" ? req.body.locale : "pt-BR";
+      const locale = ["pt-BR", "en-US", "es-ES"].includes(requestedLocale) ? requestedLocale : "pt-BR";
       const uid = req.identity?.uid;
       const favorites = uid ? FavoritesService.list(uid) : [];
       const history = uid ? HistoryService.list(uid) : [];
@@ -14446,7 +17019,8 @@ function createApiApp() {
         prompt,
         favorites,
         history,
-        preferredMediaType
+        preferredMediaType,
+        locale
       });
       res.json(result);
     } catch (err) {
@@ -14702,6 +17276,335 @@ function createApiApp() {
   app2.get("/api/admin/logs", requireAdmin, (_req, res) => {
     res.json({ items: AdminService.getLogs(120) });
   });
+  const setDiscoveryHeaders = (res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept");
+    res.setHeader("Cache-Control", "no-store");
+  };
+  const oauthDiscoveryPaths = [
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/api/mcp",
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-authorization-server/api/mcp",
+    "/.well-known/openid-configuration",
+    "/.well-known/openid-configuration/api/mcp"
+  ];
+  for (const p of oauthDiscoveryPaths) {
+    app2.options(p, (_req, res) => {
+      setDiscoveryHeaders(res);
+      res.status(204).end();
+    });
+  }
+  app2.get("/.well-known/oauth-protected-resource", (req, res) => {
+    setDiscoveryHeaders(res);
+    res.json(OAuthMcpService.getProtectedResourceMetadata(req.get("host"), req.protocol));
+  });
+  app2.get("/.well-known/oauth-protected-resource/api/mcp", (req, res) => {
+    setDiscoveryHeaders(res);
+    res.json(OAuthMcpService.getProtectedResourceMetadata(req.get("host"), req.protocol));
+  });
+  app2.get("/.well-known/oauth-authorization-server", (req, res) => {
+    setDiscoveryHeaders(res);
+    res.json(OAuthMcpService.getAuthorizationServerMetadata(req.get("host"), req.protocol));
+  });
+  app2.get("/.well-known/oauth-authorization-server/api/mcp", (req, res) => {
+    setDiscoveryHeaders(res);
+    res.json(OAuthMcpService.getAuthorizationServerMetadata(req.get("host"), req.protocol));
+  });
+  app2.get("/.well-known/openid-configuration", (req, res) => {
+    setDiscoveryHeaders(res);
+    res.json(OAuthMcpService.getAuthorizationServerMetadata(req.get("host"), req.protocol));
+  });
+  app2.get("/.well-known/openid-configuration/api/mcp", (req, res) => {
+    setDiscoveryHeaders(res);
+    res.json(OAuthMcpService.getAuthorizationServerMetadata(req.get("host"), req.protocol));
+  });
+  for (const p of ["/oauth/register", "/oauth/token", "/oauth/revoke"]) {
+    app2.options(p, (_req, res) => {
+      setDiscoveryHeaders(res);
+      res.status(204).end();
+    });
+  }
+  app2.post("/oauth/register", rateLimitMiddleware(30, 6e4), (req, res) => {
+    setDiscoveryHeaders(res);
+    const result = OAuthMcpService.registerDynamicClient(req.body ?? {});
+    res.status(result.status).json(result.payload);
+  });
+  app2.post("/oauth/token", rateLimitMiddleware(60, 6e4), (req, res) => {
+    setDiscoveryHeaders(res);
+    res.setHeader("Pragma", "no-cache");
+    const result = OAuthMcpService.exchangeToken(
+      req.body ?? {},
+      req.headers.authorization
+    );
+    res.status(result.status).json(result.payload);
+  });
+  app2.post("/oauth/revoke", rateLimitMiddleware(60, 6e4), (req, res) => {
+    setDiscoveryHeaders(res);
+    const result = OAuthMcpService.revokeToken(
+      req.body ?? {},
+      req.headers.authorization
+    );
+    res.status(result.status).json({ ok: result.status === 200 });
+  });
+  app2.post("/api/oauth/authorize/info", requireAdmin, (req, res) => {
+    const result = OAuthMcpService.validateAuthorizeRequest(
+      req.body ?? {}
+    );
+    if (!result.ok) {
+      return res.status(400).json({
+        error: result.error,
+        errorDescription: result.errorDescription,
+        redirectUri: result.redirectUri,
+        state: result.state
+      });
+    }
+    res.json(result);
+  });
+  app2.post("/api/oauth/authorize/decision", requireAdmin, (req, res) => {
+    const body = req.body ?? {};
+    const params = body.params && typeof body.params === "object" ? body.params : body;
+    const approved = Boolean(body.approved);
+    const result = OAuthMcpService.completeAuthorizeDecision({
+      params,
+      approved,
+      adminUid: req.identity?.uid || "admin",
+      adminEmail: req.identity?.email || "admin",
+      grantedScopes: body.grantedScopes
+    });
+    if (!result.ok) {
+      return res.status(400).json({ error: result.error });
+    }
+    res.json({ redirectUrl: result.redirectUrl });
+  });
+  const setMcpWwwAuthenticate = (req, res) => {
+    const urls = OAuthMcpService.buildDiscoveryUrls(req.get("host"), req.protocol);
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Expose-Headers", "WWW-Authenticate, Mcp-Session-Id");
+    res.setHeader(
+      "WWW-Authenticate",
+      `Bearer resource_metadata="${urls.protectedResourceMetadataUrl}"`
+    );
+  };
+  app2.options("/api/mcp", (_req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Expose-Headers", "WWW-Authenticate, Mcp-Session-Id");
+    res.setHeader("Allow", "GET, POST, DELETE, OPTIONS, HEAD");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS, HEAD");
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization, X-MCP-Token, Accept, Mcp-Session-Id"
+    );
+    res.status(204).end();
+  });
+  app2.head("/api/mcp", (req, res) => {
+    const cfg = ConnectionsService.getConfig().mcp;
+    res.setHeader("Allow", "GET, POST, DELETE, OPTIONS, HEAD");
+    if (cfg.enabled) {
+      setMcpWwwAuthenticate(req, res);
+      return res.status(200).end();
+    }
+    res.status(403).end();
+  });
+  app2.get("/api/mcp", (req, res) => {
+    const cfg = ConnectionsService.getConfig().mcp;
+    if (!cfg.enabled) {
+      return res.status(403).json({ error: "Servidor MCP desativado no painel administrativo." });
+    }
+    const customToken = typeof req.headers["x-mcp-token"] === "string" ? req.headers["x-mcp-token"] : void 0;
+    const auth = ConnectionsService.verifyMcpRequest(req.headers.authorization, customToken);
+    if (!auth.ok) {
+      setMcpWwwAuthenticate(req, res);
+      return res.status(401).json({ error: auth.reason });
+    }
+    const accept = typeof req.headers.accept === "string" ? req.headers.accept : "";
+    if (accept.includes("text/event-stream")) {
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders?.();
+      res.write(": connected\n\n");
+      const keepAlive = setInterval(() => {
+        if (!res.writableEnded) {
+          res.write(": keep-alive\n\n");
+        }
+      }, 25e3);
+      req.on("close", () => {
+        clearInterval(keepAlive);
+      });
+      return;
+    }
+    res.json({
+      ok: true,
+      name: "megastream-project-mcp",
+      protocolVersion: "2025-03-26",
+      transport: "streamable-http",
+      authMethod: auth.method
+    });
+  });
+  app2.post("/api/mcp", async (req, res) => {
+    const cfg = ConnectionsService.getConfig().mcp;
+    const errId = Array.isArray(req.body) ? null : req.body?.id ?? null;
+    if (!cfg.enabled) {
+      return res.status(403).json({
+        jsonrpc: "2.0",
+        id: errId,
+        error: { code: -32001, message: "Servidor MCP desativado no painel administrativo." }
+      });
+    }
+    const customToken = typeof req.headers["x-mcp-token"] === "string" ? req.headers["x-mcp-token"] : void 0;
+    const auth = ConnectionsService.verifyMcpRequest(req.headers.authorization, customToken);
+    if (!auth.ok) {
+      setMcpWwwAuthenticate(req, res);
+      return res.status(401).json({
+        jsonrpc: "2.0",
+        id: errId,
+        error: { code: -32002, message: auth.reason }
+      });
+    }
+    const authContext = {
+      method: auth.method,
+      scopes: auth.scopes,
+      clientName: auth.clientName
+    };
+    if (Array.isArray(req.body)) {
+      if (req.body.length === 0 || req.body.length > 25) {
+        return res.status(400).json({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32600, message: "Lote JSON-RPC inv\xE1lido (permitido entre 1 e 25 itens)." }
+        });
+      }
+      const responses = [];
+      for (const item of req.body) {
+        const result2 = await ConnectionsService.handleMcpJsonRpc(item, authContext);
+        if (result2.payload !== null) {
+          responses.push(result2.payload);
+        }
+      }
+      if (responses.length === 0) {
+        return res.status(202).end();
+      }
+      return res.status(200).json(responses);
+    }
+    const result = await ConnectionsService.handleMcpJsonRpc(req.body, authContext);
+    if (result.payload === null) {
+      return res.status(result.status).end();
+    }
+    res.status(result.status).json(result.payload);
+  });
+  app2.delete("/api/mcp", (_req, res) => {
+    res.status(204).end();
+  });
+  app2.get("/api/admin/connections", requireAdmin, async (req, res, next) => {
+    try {
+      const payload = await ConnectionsService.getAdminPayloadAsync(
+        req.get("host"),
+        req.protocol,
+        req.headers.authorization,
+        true
+      );
+      res.json(payload);
+    } catch (err) {
+      next(err);
+    }
+  });
+  app2.put("/api/admin/connections", requireAdmin, (req, res) => {
+    const updated = ConnectionsService.updateConnections(req.body ?? {});
+    res.json({
+      ...updated,
+      mcpEndpointUrl: ConnectionsService.buildEndpointUrl(req.get("host"), req.protocol),
+      oauthUrls: OAuthMcpService.buildDiscoveryUrls(req.get("host"), req.protocol),
+      oauthClients: OAuthMcpService.listPublicClients(),
+      oauthSessions: OAuthMcpService.listPublicTokenSessions(),
+      recentActivity: ConnectionsService.getRecentActivity(35)
+    });
+  });
+  app2.post("/api/admin/connections/quick-connect", requireAdmin, (req, res) => {
+    const allowWrite = typeof req.body?.allowWrite === "boolean" ? req.body.allowWrite : void 0;
+    const result = ConnectionsService.quickConnectSetup({
+      allowWrite,
+      reqHost: req.get("host"),
+      proto: req.protocol
+    });
+    res.json(result);
+  });
+  app2.post("/api/admin/connections/self-test", requireAdmin, async (req, res, next) => {
+    try {
+      const result = await ConnectionsService.runSelfTest(req.get("host"), req.protocol);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+  app2.post("/api/admin/connections/mcp/token", requireAdmin, (_req, res) => {
+    const generated = ConnectionsService.generateMcpToken();
+    res.json(generated);
+  });
+  app2.delete("/api/admin/connections/mcp/token", requireAdmin, (_req, res) => {
+    const secretsStatus = ConnectionsService.revokeMcpToken();
+    res.json({ secretsStatus });
+  });
+  app2.post("/api/admin/connections/oauth/clients", requireAdmin, (req, res) => {
+    const body = req.body ?? {};
+    const rawUris = Array.isArray(body.redirectUris) ? body.redirectUris.filter((u) => typeof u === "string") : typeof body.redirectUri === "string" ? body.redirectUri.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean) : [];
+    const created = OAuthMcpService.createManualClient({
+      clientName: typeof body.clientName === "string" ? body.clientName : "Cliente IA",
+      redirectUris: rawUris,
+      isConfidential: body.isConfidential !== false
+    });
+    if (!created.ok) {
+      return res.status(400).json({ error: created.error });
+    }
+    res.status(201).json(created);
+  });
+  app2.delete("/api/admin/connections/oauth/clients/:clientId", requireAdmin, (req, res) => {
+    const result = OAuthMcpService.deleteClient(String(req.params.clientId || ""));
+    res.json(result);
+  });
+  app2.delete("/api/admin/connections/oauth/tokens/:tokenId", requireAdmin, (req, res) => {
+    const deleted = OAuthMcpService.revokeTokenSessionById(String(req.params.tokenId || ""));
+    res.json({ deleted });
+  });
+  app2.post("/api/admin/connections/ftp/test", requireAdmin, async (req, res) => {
+    const result = await ConnectionsService.testFtpConnection(
+      req.body?.ftp,
+      typeof req.body?.ftpPassword === "string" ? req.body.ftpPassword : void 0
+    );
+    res.json(result);
+  });
+  app2.post("/api/admin/connections/ftp/list", requireAdmin, async (req, res) => {
+    const result = await ConnectionsService.listFtpDirectory(
+      typeof req.body?.remotePath === "string" ? req.body.remotePath : void 0,
+      req.body?.ftp,
+      typeof req.body?.ftpPassword === "string" ? req.body.ftpPassword : void 0
+    );
+    res.json(result);
+  });
+  app2.post("/api/admin/connections/ftp/sync", requireAdmin, async (req, res) => {
+    const localPath = typeof req.body?.localPath === "string" ? req.body.localPath : "src";
+    const remoteSubPath = typeof req.body?.remoteSubPath === "string" ? req.body.remoteSubPath : void 0;
+    const result = await ConnectionsService.pushToFtp({
+      localPath,
+      remoteSubPath,
+      overrideConfig: req.body?.ftp,
+      overridePassword: typeof req.body?.ftpPassword === "string" ? req.body.ftpPassword : void 0
+    });
+    res.json(result);
+  });
+  app2.post("/api/admin/connections/ftp/pull", requireAdmin, async (req, res) => {
+    const remoteFilePath = typeof req.body?.remoteFilePath === "string" ? req.body.remoteFilePath : "";
+    const localTargetPath = typeof req.body?.localTargetPath === "string" ? req.body.localTargetPath : "";
+    const result = await ConnectionsService.pullFileFromFtp({
+      remoteFilePath,
+      localTargetPath,
+      overrideConfig: req.body?.ftp,
+      overridePassword: typeof req.body?.ftpPassword === "string" ? req.body.ftpPassword : void 0
+    });
+    res.json(result);
+  });
   app2.use("/api", (_req, res) => {
     res.status(404).json({ error: "Rota da API n\xE3o encontrada." });
   });
@@ -14711,11 +17614,28 @@ function createApiApp() {
 var app = createApiApp();
 
 // shared/vercelUtils.ts
+var ALLOWED_VERCEL_ROOT_ROUTES = {
+  "well-known/oauth-protected-resource": "/.well-known/oauth-protected-resource",
+  "well-known/oauth-protected-resource/api/mcp": "/.well-known/oauth-protected-resource/api/mcp",
+  "well-known/oauth-authorization-server": "/.well-known/oauth-authorization-server",
+  "well-known/oauth-authorization-server/api/mcp": "/.well-known/oauth-authorization-server/api/mcp",
+  "well-known/openid-configuration": "/.well-known/openid-configuration",
+  "well-known/openid-configuration/api/mcp": "/.well-known/openid-configuration/api/mcp",
+  "oauth/register": "/oauth/register",
+  "oauth/token": "/oauth/token",
+  "oauth/revoke": "/oauth/revoke"
+};
 function normalizeVercelApiUrl(rawUrl) {
   const input = rawUrl && rawUrl.trim().length > 0 ? rawUrl : "/api";
   const url = new URL(input, "http://localhost");
+  const rootOverride = url.searchParams.get("__root");
   const pathOverride = url.searchParams.get("__path");
-  if (pathOverride !== null) {
+  if (rootOverride !== null) {
+    url.searchParams.delete("__root");
+    const cleanRoot = rootOverride.replace(/^\/+/, "").replace(/\/+$/, "").toLowerCase();
+    const mapped = ALLOWED_VERCEL_ROOT_ROUTES[cleanRoot];
+    url.pathname = mapped ?? "/api";
+  } else if (pathOverride !== null) {
     url.searchParams.delete("__path");
     const cleanSubpath = pathOverride.replace(/^\/+/, "");
     url.pathname = cleanSubpath ? `/api/${cleanSubpath}` : "/api";
@@ -14730,10 +17650,14 @@ function normalizeVercelApiUrl(rawUrl) {
 function handler(req, res) {
   try {
     req.url = normalizeVercelApiUrl(req.url ?? "/api");
-    if (req.query && typeof req.query === "object" && "__path" in req.query) {
-      try {
-        delete req.query.__path;
-      } catch {
+    if (req.query && typeof req.query === "object") {
+      for (const internalKey of ["__path", "__root"]) {
+        if (internalKey in req.query) {
+          try {
+            delete req.query[internalKey];
+          } catch {
+          }
+        }
       }
     }
     if (req.body !== void 0 && !req._body) {

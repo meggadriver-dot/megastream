@@ -14,11 +14,15 @@ export default function handler(req: VercelLikeRequest, res: ServerResponse) {
   try {
     req.url = normalizeVercelApiUrl(req.url ?? '/api');
 
-    if (req.query && typeof req.query === 'object' && '__path' in req.query) {
-      try {
-        delete req.query.__path;
-      } catch {
-        // Ignore read-only query getter
+    if (req.query && typeof req.query === 'object') {
+      for (const internalKey of ['__path', '__root']) {
+        if (internalKey in req.query) {
+          try {
+            delete req.query[internalKey];
+          } catch {
+            // Ignore read-only query getter
+          }
+        }
       }
     }
 
