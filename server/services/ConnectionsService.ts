@@ -524,7 +524,7 @@ class ConnectionsServiceImpl {
     const allowOAuth = (mcpCfg.authMode === 'oauth' || mcpCfg.authMode === 'both') && mcpCfg.oauth.enabled;
     const allowBearer = mcpCfg.authMode === 'bearer' || mcpCfg.authMode === 'both';
 
-    if (allowOAuth && rawHeader.startsWith('ms_oa_')) {
+    if (allowOAuth && (rawHeader.startsWith('ms_oa_') || rawHeader.startsWith('ms_oa2_'))) {
       const oauth = OAuthMcpService.verifyOAuthAccessToken(rawHeader);
       if (oauth) {
         return {

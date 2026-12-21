@@ -77,7 +77,7 @@ export const DEFAULT_OAUTH_CONFIG: McpOAuthConfig = {
 };
 
 export const DEFAULT_MCP_CONFIG: McpServerConfig = {
-  enabled: false,
+  enabled: true,
   authMode: 'both',
   oauth: { ...DEFAULT_OAUTH_CONFIG, allowedRedirectHosts: [...DEFAULT_OAUTH_REDIRECT_HOSTS] },
   allowFileRead: true,

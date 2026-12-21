@@ -126,8 +126,48 @@ function toPublicSession(s: StoredOAuthTokenSession): OAuthTokenSessionPublic {
   };
 }
 
+function getSigningSecret(): string | null {
+  const raw = process.env.OAUTH_SIGNING_SECRET?.trim() ?? '';
+  return raw.length >= 24 ? raw : null;
+}
+
+function signCompactToken(prefix: string, payload: Record<string, unknown>, secret: string): string {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(`${prefix}.${encoded}`).digest('base64url');
+  return `${prefix}${encoded}.${sig}`;
+}
+
+function verifyCompactToken<T extends Record<string, unknown>>(
+  prefix: string,
+  token: string,
+  secret: string
+): T | null {
+  if (!token.startsWith(prefix)) return null;
+  const rest = token.slice(prefix.length);
+  const dotIdx = rest.indexOf('.');
+  if (dotIdx <= 0) return null;
+  const encoded = rest.slice(0, dotIdx);
+  const providedSig = rest.slice(dotIdx + 1);
+  if (!encoded || !providedSig) return null;
+
+  const expectedSig = crypto
+    .createHmac('sha256', secret)
+    .update(`${prefix}.${encoded}`)
+    .digest('base64url');
+  if (!timingSafeUtf8Equal(providedSig, expectedSig)) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8'));
+    return parsed && typeof parsed === 'object' ? (parsed as T) : null;
+  } catch {
+    return null;
+  }
+}
+
 class OAuthMcpServiceImpl {
   private readonly pendingCodes = new Map<string, PendingAuthCode>();
+  private readonly usedCodeHashes = new Map<string, number>();
+  private readonly revokedTokenIds = new Set<string>();
 
   private pruneExpiredCodes() {
     const now = Date.now();
@@ -276,7 +316,21 @@ class OAuthMcpServiceImpl {
         ? authMethodRaw
         : 'none';
 
-    const clientId = `ms_cid_${crypto.randomBytes(12).toString('base64url')}`;
+    const signingSecret = getSigningSecret();
+    const clientName = sanitizeClientName(body.client_name);
+    const clientId =
+      tokenEndpointAuthMethod === 'none' && signingSecret
+        ? signCompactToken(
+            'ms_cid2_',
+            {
+              n: clientName,
+              u: normalizedUris,
+              m: tokenEndpointAuthMethod,
+              t: Math.floor(Date.now() / 1000),
+            },
+            signingSecret
+          )
+        : `ms_cid_${crypto.randomBytes(12).toString('base64url')}`;
     let clientSecret: string | undefined;
     let clientSecretHash: string | undefined;
     let clientSecretMask: string | undefined;
@@ -289,7 +343,7 @@ class OAuthMcpServiceImpl {
     const nowIso = new Date().toISOString();
     const record: StoredOAuthClient = {
       clientId,
-      clientName: sanitizeClientName(body.client_name),
+      clientName,
       redirectUris: normalizedUris,
       grantTypes: ['authorization_code', 'refresh_token'],
       tokenEndpointAuthMethod,
@@ -316,6 +370,9 @@ class OAuthMcpServiceImpl {
       token_endpoint_auth_method: record.tokenEndpointAuthMethod,
       client_id_issued_at: Math.floor(Date.now() / 1000),
     };
+    if (typeof body.scope === 'string' && body.scope.trim()) {
+      response.scope = normalizeOAuthScopes(body.scope, mcpCfg).join(' ');
+    }
     if (clientSecret) {
       response.client_secret = clientSecret;
       response.client_secret_expires_at = 0;
@@ -416,6 +473,7 @@ class OAuthMcpServiceImpl {
   }
 
   revokeTokenSessionById(tokenId: string): boolean {
+    this.revokedTokenIds.add(tokenId);
     const deleted = repositoryStore.deleteOAuthToken(tokenId);
     if (deleted) {
       repositoryStore.addMcpActivity({
@@ -431,7 +489,43 @@ class OAuthMcpServiceImpl {
   private getStoredClient(clientId: string): StoredOAuthClient | null {
     const trimmed = clientId.trim();
     if (!trimmed) return null;
-    return repositoryStore.getOAuthClients().find((c) => c.clientId === trimmed) ?? null;
+    const local = repositoryStore.getOAuthClients().find((c) => c.clientId === trimmed);
+    if (local) return local;
+
+    const secret = getSigningSecret();
+    if (secret && trimmed.startsWith('ms_cid2_')) {
+      const payload = verifyCompactToken<{
+        n?: unknown;
+        u?: unknown;
+        m?: unknown;
+        t?: unknown;
+      }>('ms_cid2_', trimmed, secret);
+      if (!payload || !Array.isArray(payload.u) || payload.u.length === 0 || payload.m !== 'none') {
+        return null;
+      }
+      const mcpCfg = repositoryStore.getConnectionsConfig().mcp;
+      const validUris: string[] = [];
+      for (const raw of payload.u) {
+        const check = isValidOAuthRedirectUri(raw, mcpCfg.oauth.allowedRedirectHosts);
+        if (!check.valid || !check.normalized) return null;
+        if (!validUris.includes(check.normalized)) validUris.push(check.normalized);
+      }
+      if (validUris.length === 0) return null;
+      return {
+        clientId: trimmed,
+        clientName: sanitizeClientName(payload.n),
+        redirectUris: validUris,
+        grantTypes: ['authorization_code', 'refresh_token'],
+        tokenEndpointAuthMethod: 'none',
+        source: 'dcr',
+        createdAt:
+          typeof payload.t === 'number'
+            ? new Date(payload.t * 1000).toISOString()
+            : new Date().toISOString(),
+      };
+    }
+
+    return null;
   }
 
   private extractClientCredentials(
@@ -599,7 +693,25 @@ class OAuthMcpServiceImpl {
       if (oldestKey) this.pendingCodes.delete(oldestKey);
     }
 
-    const rawCode = `ms_ac_${crypto.randomBytes(24).toString('base64url')}`;
+    const signingSecret = getSigningSecret();
+    const expiresAtMs = Date.now() + AUTH_CODE_TTL_MS;
+    const rawCode = signingSecret
+      ? signCompactToken(
+          'ms_ac2_',
+          {
+            c: validation.client.clientId,
+            n: validation.client.clientName,
+            u: validation.redirectUri,
+            ch: validation.codeChallenge,
+            cm: validation.codeChallengeMethod,
+            s: finalScopes,
+            au: input.adminUid,
+            ae: input.adminEmail,
+            exp: expiresAtMs,
+          },
+          signingSecret
+        )
+      : `ms_ac_${crypto.randomBytes(24).toString('base64url')}`;
     const codeHash = sha256Hex(rawCode);
     this.pendingCodes.set(codeHash, {
       codeHash,
@@ -611,7 +723,7 @@ class OAuthMcpServiceImpl {
       scopes: finalScopes,
       authorizedByUid: input.adminUid,
       authorizedByEmail: input.adminEmail,
-      expiresAt: Date.now() + AUTH_CODE_TTL_MS,
+      expiresAt: expiresAtMs,
     });
 
     target.searchParams.set('code', rawCode);
@@ -634,11 +746,44 @@ class OAuthMcpServiceImpl {
     const mcpCfg = repositoryStore.getConnectionsConfig().mcp;
     const accessTtlSec = Math.max(300, Math.min(86400, mcpCfg.oauth.accessTokenTtlMinutes * 60));
     const now = Date.now();
-    const accessToken = `ms_oa_${crypto.randomBytes(28).toString('base64url')}`;
-    const refreshToken = `ms_or_${crypto.randomBytes(32).toString('base64url')}`;
+    const sessionId = `oas_${crypto.randomBytes(8).toString('hex')}`;
+    const accessExpMs = now + accessTtlSec * 1000;
+    const refreshExpMs = now + REFRESH_TOKEN_TTL_MS;
+    const signingSecret = getSigningSecret();
+
+    const accessToken = signingSecret
+      ? signCompactToken(
+          'ms_oa2_',
+          {
+            id: sessionId,
+            c: params.client.clientId,
+            n: params.client.clientName,
+            s: params.scopes,
+            au: params.authorizedByUid,
+            ae: params.authorizedByEmail,
+            exp: accessExpMs,
+          },
+          signingSecret
+        )
+      : `ms_oa_${crypto.randomBytes(28).toString('base64url')}`;
+    const refreshToken = signingSecret
+      ? signCompactToken(
+          'ms_or2_',
+          {
+            id: sessionId,
+            c: params.client.clientId,
+            n: params.client.clientName,
+            s: params.scopes,
+            au: params.authorizedByUid,
+            ae: params.authorizedByEmail,
+            exp: refreshExpMs,
+          },
+          signingSecret
+        )
+      : `ms_or_${crypto.randomBytes(32).toString('base64url')}`;
 
     const session: StoredOAuthTokenSession = {
-      id: `oas_${crypto.randomBytes(8).toString('hex')}`,
+      id: sessionId,
       clientId: params.client.clientId,
       clientName: params.client.clientName,
       scopes: [...params.scopes],
@@ -647,8 +792,8 @@ class OAuthMcpServiceImpl {
       accessTokenHash: sha256Hex(accessToken),
       accessTokenMask: maskTokenPreview(accessToken),
       refreshTokenHash: sha256Hex(refreshToken),
-      accessExpiresAt: new Date(now + accessTtlSec * 1000).toISOString(),
-      refreshExpiresAt: new Date(now + REFRESH_TOKEN_TTL_MS).toISOString(),
+      accessExpiresAt: new Date(accessExpMs).toISOString(),
+      refreshExpiresAt: new Date(refreshExpMs).toISOString(),
       createdAt: new Date(now).toISOString(),
       lastUsedAt: new Date(now).toISOString(),
     };
@@ -689,17 +834,65 @@ class OAuthMcpServiceImpl {
       this.pruneExpiredCodes();
       const rawCode = typeof body.code === 'string' ? body.code.trim() : '';
       const codeHash = sha256Hex(rawCode);
-      const pending = rawCode ? this.pendingCodes.get(codeHash) : undefined;
+      const now = Date.now();
+      for (const [k, exp] of this.usedCodeHashes.entries()) {
+        if (exp <= now) this.usedCodeHashes.delete(k);
+      }
+      if (this.usedCodeHashes.has(codeHash)) {
+        return {
+          status: 400,
+          payload: { error: 'invalid_grant', error_description: 'Código de autorização já utilizado.' },
+        };
+      }
+
+      let pending = rawCode ? this.pendingCodes.get(codeHash) : undefined;
       if (pending) {
         // Strictly single-use: delete immediately before any further checks
         this.pendingCodes.delete(codeHash);
+      } else if (rawCode.startsWith('ms_ac2_')) {
+        const secret = getSigningSecret();
+        const verified = secret
+          ? verifyCompactToken<{
+              c?: string;
+              n?: string;
+              u?: string;
+              ch?: string;
+              cm?: 'S256' | '';
+              s?: McpOAuthScope[];
+              au?: string;
+              ae?: string;
+              exp?: number;
+            }>('ms_ac2_', rawCode, secret)
+          : null;
+        if (
+          verified &&
+          typeof verified.c === 'string' &&
+          typeof verified.u === 'string' &&
+          typeof verified.exp === 'number' &&
+          verified.exp > now
+        ) {
+          pending = {
+            codeHash,
+            clientId: verified.c,
+            clientName: sanitizeClientName(verified.n),
+            redirectUri: verified.u,
+            codeChallenge: typeof verified.ch === 'string' ? verified.ch : '',
+            codeChallengeMethod: verified.cm === 'S256' ? 'S256' : '',
+            scopes: normalizeOAuthScopes(verified.s, mcpCfg),
+            authorizedByUid: typeof verified.au === 'string' ? verified.au : 'admin',
+            authorizedByEmail: typeof verified.ae === 'string' ? verified.ae : 'admin',
+            expiresAt: verified.exp,
+          };
+        }
       }
-      if (!pending || pending.expiresAt <= Date.now()) {
+
+      if (!pending || pending.expiresAt <= now) {
         return {
           status: 400,
           payload: { error: 'invalid_grant', error_description: 'Código de autorização inválido ou expirado.' },
         };
       }
+      this.usedCodeHashes.set(codeHash, pending.expiresAt);
 
       const effectiveClientId = clientId || pending.clientId;
       if (effectiveClientId !== pending.clientId) {
@@ -767,10 +960,49 @@ class OAuthMcpServiceImpl {
         };
       }
       const refreshHash = sha256Hex(rawRefresh);
-      const existing = repositoryStore
+      let existing = repositoryStore
         .getOAuthTokens()
         .find((t) => timingSafeHexEqual(t.refreshTokenHash, refreshHash));
-      if (!existing) {
+
+      if (!existing && rawRefresh.startsWith('ms_or2_')) {
+        const secret = getSigningSecret();
+        const verified = secret
+          ? verifyCompactToken<{
+              id?: string;
+              c?: string;
+              n?: string;
+              s?: McpOAuthScope[];
+              au?: string;
+              ae?: string;
+              exp?: number;
+            }>('ms_or2_', rawRefresh, secret)
+          : null;
+        if (
+          verified &&
+          typeof verified.id === 'string' &&
+          !this.revokedTokenIds.has(verified.id) &&
+          typeof verified.c === 'string' &&
+          typeof verified.exp === 'number' &&
+          verified.exp > Date.now()
+        ) {
+          existing = {
+            id: verified.id,
+            clientId: verified.c,
+            clientName: sanitizeClientName(verified.n),
+            scopes: normalizeOAuthScopes(verified.s, mcpCfg),
+            authorizedByUid: typeof verified.au === 'string' ? verified.au : 'admin',
+            authorizedByEmail: typeof verified.ae === 'string' ? verified.ae : 'admin',
+            accessTokenHash: '',
+            accessTokenMask: '',
+            refreshTokenHash: refreshHash,
+            accessExpiresAt: new Date(verified.exp).toISOString(),
+            refreshExpiresAt: new Date(verified.exp).toISOString(),
+            createdAt: new Date().toISOString(),
+          };
+        }
+      }
+
+      if (!existing || this.revokedTokenIds.has(existing.id)) {
         return {
           status: 400,
           payload: { error: 'invalid_grant', error_description: 'refresh_token inválido ou revogado.' },
@@ -786,6 +1018,7 @@ class OAuthMcpServiceImpl {
       }
 
       // Rotate refresh token: revoke old session and issue a fresh pair
+      this.revokedTokenIds.add(existing.id);
       repositoryStore.deleteOAuthToken(existing.id);
       const intersectedScopes = normalizeOAuthScopes(existing.scopes, mcpCfg);
       const tokenPayload = this.issueSessionTokens({
@@ -840,34 +1073,68 @@ class OAuthMcpServiceImpl {
 
   verifyOAuthAccessToken(rawToken: string): OAuthTokenVerification | null {
     const trimmed = rawToken.trim();
-    if (!trimmed || !trimmed.startsWith('ms_oa_')) return null;
+    if (!trimmed || (!trimmed.startsWith('ms_oa_') && !trimmed.startsWith('ms_oa2_'))) return null;
 
     const hash = sha256Hex(trimmed);
     const now = Date.now();
     const session = repositoryStore
       .getOAuthTokens()
       .find((t) => timingSafeHexEqual(t.accessTokenHash, hash));
-    if (!session) return null;
+    if (session) {
+      if (this.revokedTokenIds.has(session.id)) return null;
+      const accessExp = Date.parse(session.accessExpiresAt);
+      if (!Number.isFinite(accessExp) || accessExp <= now) return null;
 
-    const accessExp = Date.parse(session.accessExpiresAt);
-    if (!Number.isFinite(accessExp) || accessExp <= now) return null;
+      // Throttle lastUsedAt updates to avoid noisy disk writes on every tool call
+      const lastUsed = session.lastUsedAt ? Date.parse(session.lastUsedAt) : 0;
+      if (now - lastUsed > 60_000) {
+        repositoryStore.upsertOAuthToken({
+          ...session,
+          lastUsedAt: new Date(now).toISOString(),
+        });
+      }
 
-    // Throttle lastUsedAt updates to avoid noisy disk writes on every tool call
-    const lastUsed = session.lastUsedAt ? Date.parse(session.lastUsedAt) : 0;
-    if (now - lastUsed > 60_000) {
-      repositoryStore.upsertOAuthToken({
-        ...session,
-        lastUsedAt: new Date(now).toISOString(),
-      });
+      return {
+        sessionId: session.id,
+        clientId: session.clientId,
+        clientName: session.clientName,
+        scopes: [...session.scopes],
+        authorizedByEmail: session.authorizedByEmail,
+      };
     }
 
-    return {
-      sessionId: session.id,
-      clientId: session.clientId,
-      clientName: session.clientName,
-      scopes: [...session.scopes],
-      authorizedByEmail: session.authorizedByEmail,
-    };
+    if (trimmed.startsWith('ms_oa2_')) {
+      const secret = getSigningSecret();
+      if (!secret) return null;
+      const verified = verifyCompactToken<{
+        id?: string;
+        c?: string;
+        n?: string;
+        s?: McpOAuthScope[];
+        ae?: string;
+        exp?: number;
+      }>('ms_oa2_', trimmed, secret);
+      if (
+        !verified ||
+        typeof verified.id !== 'string' ||
+        this.revokedTokenIds.has(verified.id) ||
+        typeof verified.c !== 'string' ||
+        typeof verified.exp !== 'number' ||
+        verified.exp <= now
+      ) {
+        return null;
+      }
+      const mcpCfg = repositoryStore.getConnectionsConfig().mcp;
+      return {
+        sessionId: verified.id,
+        clientId: verified.c,
+        clientName: sanitizeClientName(verified.n),
+        scopes: normalizeOAuthScopes(verified.s, mcpCfg),
+        authorizedByEmail: typeof verified.ae === 'string' ? verified.ae : 'admin',
+      };
+    }
+
+    return null;
   }
 }
 
